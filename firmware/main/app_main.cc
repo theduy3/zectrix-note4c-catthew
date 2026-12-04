@@ -58,6 +58,9 @@ std::atomic<int64_t> g_error_until{0};
 std::atomic<unsigned> g_capture_count{0},g_capture_ms{0},g_upload_count{0},g_frame_count{0};
 std::atomic<int> g_capture_result{-1},g_upload_result{-1},g_frame_result{-1};
 uint32_t g_capture_generation=0;
+// A deep-sleep wake press is consumed by the boot; if OK is still held when
+// firmware is up, that hold is the voice request the user already started.
+std::atomic<int64_t> g_wake_voice_until{0};
 QueueHandle_t g_audio_commands=nullptr,g_pcm=nullptr;
 
 void Error() { g_error_until.store(esp_timer_get_time()+4000000); }
@@ -382,6 +385,7 @@ extern "C" void app_main() {
     if(result==ESP_ERR_NVS_NO_FREE_PAGES || result==ESP_ERR_NVS_NEW_VERSION_FOUND) {ESP_ERROR_CHECK(nvs_flash_erase());result=nvs_flash_init();}
     ESP_ERROR_CHECK(result);
     ESP_ERROR_CHECK(g_board.Init());
+    if(esp_sleep_get_wakeup_cause()==ESP_SLEEP_WAKEUP_EXT1) g_wake_voice_until=esp_timer_get_time()+30000000;
     setenv("TZ","PST8PDT,M3.2.0,M11.1.0",1);
     tzset();
     g_last_activity=esp_timer_get_time();
@@ -399,6 +403,18 @@ extern "C" void app_main() {
     HearthConfigStartConsole(g_config,ApplyConfig,PrintStatus);
     for(;;) {
         ZectrixButtonEvent event{};
+        if(g_wake_voice_until.load()) {
+            int64_t now=esp_timer_get_time();
+            if(now>=g_wake_voice_until.load() || gpio_get_level(ZECTRIX_BUTTON_OK)!=0) g_wake_voice_until=0;
+            else if(gpio_get_level(ZECTRIX_BUTTON_OK)==0) {
+                g_wake_voice_until=0;g_last_activity=now;
+                if(HearthConfigComplete(g_config)) {
+                    ++g_audio_generation;
+                    std::lock_guard<std::mutex> lock(g_mutex);g_suppress_audio=true;
+                    if(!g_upload) g_record=true;else Error();
+                } else Error();
+            }
+        }
         if(g_board.WaitButton(&event,pdMS_TO_TICKS(20)) && !g_shutdown.load()) {
             g_last_activity=esp_timer_get_time();
             if(event.button==ZectrixButton::kOk && event.action==ZectrixButtonAction::kLongPress) {
