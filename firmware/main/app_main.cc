@@ -478,7 +478,7 @@ extern "C" void app_main() {
             struct tm bedtime{};
             if(slept>1700000000 && localtime_r(&slept,&bedtime)) {
                 int seconds=bedtime.tm_hour*3600+bedtime.tm_min*60+bedtime.tm_sec;
-                esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(HearthSecondsUntilHour(seconds,7))*1000000ULL);
+                esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(HearthSecondsUntilHour(seconds,kHearthDayStartHour))*1000000ULL);
             }
             esp_deep_sleep_start();
         }
