@@ -120,9 +120,11 @@ namespace {
 std::string RequestPath(const char* id,const char* suffix) { return std::string("/v1/requests/")+id+suffix; }
 }
 
-esp_err_t HearthFetchFrame(const HearthConfig& config,const char* page,const char* etag,uint8_t* pixels,HearthFrameInfo* info,bool* unchanged) {
+esp_err_t HearthFetchFrame(const HearthConfig& config,const char* page,const char* etag,int battery,uint8_t* pixels,HearthFrameInfo* info,bool* unchanged) {
     if (!HearthPageValid(page) || !pixels || !info || !unchanged) return ESP_ERR_INVALID_ARG;
-    Http http(config,std::string("/v1/frame?page=")+page);
+    std::string path=std::string("/v1/frame?page=")+page;
+    if (battery>=0) {char suffix[16];std::snprintf(suffix,sizeof(suffix),"&battery=%d",battery);path+=suffix;}
+    Http http(config,path);
     esp_err_t result=http.Open(nullptr,0,nullptr,nullptr,etag);
     if (result!=ESP_OK) return result;
     if (!HearthFrameInfoValid(http.headers.frame)) return ESP_ERR_INVALID_RESPONSE;

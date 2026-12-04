@@ -335,7 +335,7 @@ void NetworkTask(void*) {
         if(first || nav!=fetched_nav || now>=next_frame) {
             Frame* frame=AllocateFrame();bool unchanged=false;
             esp_err_t fetched=ESP_ERR_NO_MEM;
-            if(frame) {++g_frame_count;fetched=HearthFetchFrame(g_config,desired,etag,frame->pixels,&frame->info,&unchanged);g_frame_result=fetched;}
+            if(frame) {++g_frame_count;ZectrixPowerSnapshot power=g_board.ReadPowerSnapshot();int battery=power.battery_valid?power.battery_percent:-1;fetched=HearthFetchFrame(g_config,desired,etag,battery,frame->pixels,&frame->info,&unchanged);g_frame_result=fetched;}
             if(frame && fetched==ESP_OK) {
                 g_online=true;failures=0;
                 {

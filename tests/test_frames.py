@@ -36,6 +36,22 @@ class FrameTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pack_frame(Image.new("P", (300, 400), 1))
 
+
+    def test_battery_gauge_renders_and_follows_the_reported_level(self):
+        renderer = Renderer()
+        view = fixture()
+        charged = renderer.render(view, "today", now=NOW, battery=80)
+        low = renderer.render(view, "today", now=NOW, battery=15)
+        missing = renderer.render(view, "today", now=NOW)
+        self.assertNotEqual(charged.pixels, low.pixels)
+        self.assertNotEqual(charged.pixels, missing.pixels)
+
+    def test_battery_gauge_also_appears_on_the_night_frame(self):
+        renderer = Renderer()
+        with_battery = renderer.render(fixture(), "night", now=NOW, battery=42)
+        without = renderer.render(fixture(), "night", now=NOW)
+        self.assertNotEqual(with_battery.pixels, without.pixels)
+
     def test_polling_and_normal_voice_progress_do_not_repaint_the_board(self):
         renderer = Renderer()
         view = fixture()

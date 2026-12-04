@@ -196,9 +196,9 @@ class Renderer:
         _font(16)
         _font(24, True)
 
-    def render(self, view, page, *, now):
+    def render(self, view, page, *, now, battery=None):
         if page == "night":
-            return self._night()
+            return self._night(battery=battery)
         pages = ("weather", "today", "groceries")
         selected = pages.index(page) if page in pages else 0
         key = pages[selected]
@@ -208,6 +208,7 @@ class Renderer:
         titles = {"weather": "Weather", "today": "Tasks", "groceries": "Grocery Shopping"}
         _text(draw, 16, 12, titles[key], size=24, bold=True, width=270)
         _text(draw, 292, 17, now.strftime("%a, %b %-d"), size=12, width=94)
+        self._battery(draw, battery)
         draw.rectangle((16, 44, 383, 46), fill=YELLOW)
         if key == "weather":
             self._weather(draw, view.get("weather"))
@@ -256,6 +257,20 @@ class Renderer:
         return Frame(pixels, hashlib.sha256(pixels).hexdigest(), key, following, previous, len(pages))
 
     @staticmethod
+    def _battery(draw, percent):
+        """Small gauge in the top-left of the header band, left of the date."""
+        if percent is None:
+            return
+        color = RED if percent < 20 else YELLOW if percent < 50 else BLACK
+        x, y, w, h = 214, 16, 18, 9
+        draw.rectangle((x, y, x + w, y + h), outline=BLACK)
+        draw.rectangle((x + w + 1, y + 2, x + w + 3, y + h - 2), fill=BLACK)
+        fill = round((w - 3) * percent / 100)
+        if fill:
+            draw.rectangle((x + 2, y + 2, x + 1 + fill, y + h - 2), fill=color)
+        _text(draw, x + w + 6, y - 1, f"{percent}%", size=10, width=30)
+
+    @staticmethod
     def _weather(draw, weather):
         if not weather:
             _text(draw, 16, 90, "Weather unavailable.", size=20)
@@ -289,10 +304,11 @@ class Renderer:
                   size=10, bold=True, width=int(dw - 6))
 
     @staticmethod
-    def _night():
+    def _night(battery=None):
         image = _image()
         draw = ImageDraw.Draw(image)
         draw.fontmode = "1"
+        Renderer._battery(draw, battery)
         icon(draw, "moon", 200, 95, 60)
         _text(draw, 60, 150, "Press button", size=26, bold=True, width=280)
         _text(draw, 60, 185, "to talk to Catthew", size=22, width=280)

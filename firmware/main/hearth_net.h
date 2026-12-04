@@ -14,7 +14,7 @@ struct HearthDeviceStatus {
 };
 void HearthNetStop();
 int HearthNetLastStatus();
-esp_err_t HearthFetchFrame(const HearthConfig&, const char* page, const char* etag,
+esp_err_t HearthFetchFrame(const HearthConfig&, const char* page, const char* etag, int battery,
                           uint8_t* pixels, HearthFrameInfo*, bool* unchanged);
 esp_err_t HearthFetchDevice(const HearthConfig&, HearthDeviceStatus*);
 esp_err_t HearthUpload(const HearthConfig&, const HearthClip&, const char* client_id, char (&request_id)[33]);

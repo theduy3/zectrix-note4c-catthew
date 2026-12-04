@@ -326,7 +326,16 @@ class Handler(BaseHTTPRequestHandler):
             if len(page) > 32:
                 self.send(400, {"error": "invalid page"})
                 return
-            frame = self.state.renderer.render(self.state.view(), page, now=datetime.now(PACIFIC))
+            battery = None
+            try:
+                if "battery" in query:
+                    battery = int(query["battery"][0])
+                    if not 0 <= battery <= 100:
+                        raise ValueError("battery out of range")
+            except (ValueError, TypeError):
+                self.send(400, {"error": "invalid battery"})
+                return
+            frame = self.state.renderer.render(self.state.view(), page, now=datetime.now(PACIFIC), battery=battery)
             etag = '"' + frame.etag + '"'
             headers = {"ETag": etag, "X-Hearth-Page": frame.page, "X-Hearth-Next": frame.next_page,
                        "X-Hearth-Previous": frame.previous_page, "X-Hearth-Pages": str(frame.pages)}
