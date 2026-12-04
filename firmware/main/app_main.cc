@@ -430,9 +430,13 @@ extern "C" void app_main() {
             }
         }
         int64_t now=esp_timer_get_time();
-        bool indicator=g_capture_ready.load();
+        // A voice turn holds the light solid from the moment recording is
+        // accepted, so a held front button answers the user immediately;
+        // capture readiness is a detail of the same turn, not a new state.
+        bool recording;
+        {std::lock_guard<std::mutex> lock(g_mutex);recording=g_upload!=nullptr;}
+        bool indicator=g_record.load()||g_capture_ready.load()||g_audio_busy.load()||g_processing.load()||recording;
         if(!indicator && g_error_until.load()>now) indicator=(now/150000)%4==0;
-        else if(!indicator && (g_processing.load() || g_audio_busy.load())) indicator=(now/250000)%2==0;
         g_board.SetPowerLed(indicator);
         time_t epoch=time(nullptr);
         struct tm local{};
