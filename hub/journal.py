@@ -183,6 +183,12 @@ class Journal:
                 WHERE requests.id=? AND device='note4c' AND status='completed'""", (request_id,)).fetchone()
             return row[0] if row else ""
 
+    def transcript(self, request_id: str) -> str:
+        """Server-side only: what was heard, retained solely for uncertain outcomes."""
+        with self._lock:
+            row = self._db.execute("SELECT transcript FROM requests WHERE id=?", (request_id,)).fetchone()
+            return row[0] if row else ""
+
     def set_run(self, request_id: str, run_id: str):
         with self._lock, self._db:
             self._db.execute("UPDATE requests SET run_id=?,updated=? WHERE id=?",
@@ -197,10 +203,17 @@ class Journal:
                 raise ValueError("request is not processing")
 
     def fail(self, request_id: str, error: str, *, uncertain=False):
+        # An uncertain outcome keeps its transcript so the family can be told
+        # what was heard; hard failures wipe it like completions do.
         with self._lock, self._db:
-            self._db.execute("""UPDATE requests SET status=?,error=?,wav=NULL,transcript='',
-                speech_status='unavailable',updated=? WHERE id=? AND status!='completed'""",
-                ("uncertain" if uncertain else "failed", error, time.time(), request_id))
+            if uncertain:
+                self._db.execute("""UPDATE requests SET status='uncertain',error=?,wav=NULL,
+                    speech_status='unavailable',updated=? WHERE id=? AND status!='completed'""",
+                    (error, time.time(), request_id))
+            else:
+                self._db.execute("""UPDATE requests SET status='failed',error=?,wav=NULL,transcript='',
+                    speech_status='unavailable',updated=? WHERE id=? AND status!='completed'""",
+                    (error, time.time(), request_id))
 
     def speech_failed(self, request_id: str):
         with self._lock, self._db:
@@ -233,7 +246,7 @@ class Journal:
     def recover(self):
         with self._lock, self._db:
             self._db.execute("UPDATE requests SET status='queued' WHERE status='transcribing'")
-            self._db.execute("""UPDATE requests SET status='uncertain',wav=NULL,transcript='',
+            self._db.execute("""UPDATE requests SET status='uncertain',wav=NULL,
                 error='Agent outcome requires verification; request was not replayed.',speech_status='unavailable'
                 WHERE status IN ('processing','needs_confirmation')""")
             self._db.execute("UPDATE requests SET speech_status='failed' WHERE status='completed' AND speech_status='pending'")

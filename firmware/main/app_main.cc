@@ -435,6 +435,8 @@ extern "C" void app_main() {
         // capture readiness is a detail of the same turn, not a new state.
         bool recording;
         {std::lock_guard<std::mutex> lock(g_mutex);recording=g_upload!=nullptr;}
+        // A voice turn is solid from acceptance through playback; the error
+        // blink only appears when no voice turn is active.
         bool indicator=g_record.load()||g_capture_ready.load()||g_audio_busy.load()||g_processing.load()||recording;
         if(!indicator && g_error_until.load()>now) indicator=(now/150000)%4==0;
         g_board.SetPowerLed(indicator);

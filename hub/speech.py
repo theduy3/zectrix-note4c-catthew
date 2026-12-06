@@ -53,17 +53,22 @@ class TelegramApprovals:
         if not 1 <= len(self.users) <= 5:
             raise ValueError("configure one to five existing private Telegram approvers")
 
-    def __call__(self, url):
-        if not url.startswith("https://zectrix.theduy.cloud/approval/"):
-            raise ValueError("invalid private approval link")
+    def send(self, text):
+        if not isinstance(text, str) or not text.strip() or len(text) > 1500:
+            raise ValueError("invalid Telegram message")
         delivered = 0
         for user in self.users:
             try:
                 subprocess.run(["/home/hermes/.local/bin/hermes", "-p", "catthew", "send", "--to", f"telegram:{user}", "--quiet", "--file", "-"],
-                               input="Catthew has a family calendar change for you to review. No change has been applied.\n\n" + url,
+                               input=text,
                                text=True, capture_output=True, check=True, timeout=20)
                 delivered += 1
             except (OSError, subprocess.SubprocessError):
                 pass
         if not delivered:
-            raise RuntimeError("private approval delivery failed")
+            raise RuntimeError("private Telegram delivery failed")
+
+    def __call__(self, url):
+        if not url.startswith("https://zectrix.theduy.cloud/approval/"):
+            raise ValueError("invalid private approval link")
+        self.send("Catthew has a family calendar change for you to review. No change has been applied.\n\n" + url)

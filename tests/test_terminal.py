@@ -37,7 +37,9 @@ class TerminalTests(unittest.TestCase):
             calendar=SimpleNamespace(list_events=lambda *a: [], delete_event=lambda **kw: self.deletions.append(kw), edit_event=lambda **kw: self.deletions.append(kw)))
         self.speech = SimpleNamespace(transcribe=lambda data: "Add milk", synthesize=lambda text: wrap_pcm16(b"\0\0" * 800))
         self.state = TerminalState(self.journal, self.approvals, self.household, SimpleNamespace(turn=turn), self.speech,
-                                   token="d" * 48, origin="https://zectrix.theduy.cloud", notify=self.notifications.append)
+                                   token="d" * 48, origin="https://zectrix.theduy.cloud",
+                                   notify=type("Notifier", (), {"send": lambda s, text: self.notifications.append(text),
+                                                                "__call__": lambda s, url: self.notifications.append(url)})())
         self.httpd = make_server("127.0.0.1", 0, self.state)
         self.base = f"http://127.0.0.1:{self.httpd.server_port}"
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
@@ -55,6 +57,38 @@ class TerminalTests(unittest.TestCase):
         h = {"Authorization": "Bearer " + "d" * 48} if authenticated else {}
         h.update(headers or {})
         return urlopen(Request(self.base + path, data=data, headers=h), timeout=3)
+
+
+    def test_battery_readings_are_quantized_with_hysteresis(self):
+        self.assertEqual(self.state.stabilize_battery(67), 65)
+        self.assertEqual(self.state.stabilize_battery(68), 65)
+        self.assertEqual(self.state.stabilize_battery(63), 65)
+        self.assertEqual(self.state.stabilize_battery(61), 65)
+        self.assertEqual(self.state.stabilize_battery(59), 60)
+        self.assertIsNone(self.state.stabilize_battery(None))
+
+    def test_uncertain_voice_request_keeps_transcript_and_notifies_once(self):
+        wav = wrap_pcm16(b"\0\0" * 1600)
+        record = self.journal.accept("note4c", "c" * 32, wav)
+        job = self.journal.claim()
+        self.journal.begin_agent(job["id"], "Add milk")
+        self.journal.fail(job["id"], "Hermes reported a turn error; verify the outcome.", uncertain=True)
+        self.assertEqual(self.journal.transcript(job["id"]), "Add milk")
+        self.state.confirm_uncertain({"id": job["id"], "status": "uncertain",
+                                      "transcript": self.journal.transcript(job["id"])})
+        self.state.confirm_uncertain({"id": job["id"], "status": "uncertain",
+                                      "transcript": self.journal.transcript(job["id"])})
+        self.assertEqual(len(self.notifications), 1)
+        self.assertIn("Add milk", self.notifications[0])
+        self.assertIn("Nothing was retried", self.notifications[0])
+
+    def test_failed_voice_request_still_wipes_its_transcript(self):
+        wav = wrap_pcm16(b"\0\0" * 1600)
+        record = self.journal.accept("note4c", "d" * 32, wav)
+        job = self.journal.claim()
+        self.journal.begin_agent(job["id"], "Add milk")
+        self.journal.fail(job["id"], "no speech", uncertain=False)
+        self.assertEqual(self.journal.transcript(job["id"]), "")
 
     def test_unauthorized_clients_cannot_read_or_submit_household_data(self):
         for path, data in [("/v1/poster", None), ("/v1/frame", None), ("/v1/device", None), ("/v1/utterance", b"bad")]:

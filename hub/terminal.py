@@ -54,6 +54,8 @@ class TerminalState:
         self.weather = Weather()
         self.generated_at = ""
         self.cache_path = journal.path.with_name("household-view.json")
+        self.battery_level = None
+        self.confirmation_sent = set()
         self._load_cached_view()
         self.renderer = Renderer()
         self.stop = threading.Event()
@@ -126,6 +128,35 @@ class TerminalState:
         with self.lock:
             self.generated_at = datetime.now(PACIFIC).isoformat(timespec="seconds")
             self._save_cached_view()
+
+    def stabilize_battery(self, percent):
+        """Quantize noisy ADC percentages with hysteresis so the display does
+        not repaint every time the reading wobbles by a point or two."""
+        if percent is None:
+            return None
+        with self.lock:
+            if self.battery_level is None or abs(percent - self.battery_level) >= 5:
+                self.battery_level = 5 * round(percent / 5)
+            return self.battery_level
+
+    def confirm_uncertain(self, record):
+        """Ask the family over Telegram what happened to a voice request whose
+        agent outcome could not be verified; nothing is retried automatically."""
+        if self.notify is None or not record or record.get("status") != "uncertain":
+            return
+        with self.notification_lock:
+            if record["id"] in self.confirmation_sent:
+                return
+            text = record.get("transcript", "").strip()
+            heard = f'I heard: "{text[:200]}". ' if text else "I could not keep what I heard. "
+            message = ("Catthew Note4C: a voice request may not have reached me. " + heard +
+                       "Nothing was retried. If it did NOT work, please hold the button and say it again; "
+                       "if it did work, no action is needed.")
+            try:
+                self.notify.send(message)
+                self.confirmation_sent.add(record["id"])
+            except Exception:
+                pass
 
     def view(self):
         with self.lock:
@@ -214,8 +245,14 @@ class TerminalState:
                     self.journal.speech_failed(job["id"])
             except GatewayError as error:
                 self.journal.fail(job["id"], str(error), uncertain=error.uncertain)
+                if error.uncertain:
+                    self.confirm_uncertain({"id": job["id"], "status": "uncertain",
+                                            "transcript": self.journal.transcript(job["id"])})
             except Exception:
                 self.journal.fail(job["id"], "Request could not be completed; verify current records before repeating it.", uncertain=agent_started)
+                if agent_started:
+                    self.confirm_uncertain({"id": job["id"], "status": "uncertain",
+                                            "transcript": self.journal.transcript(job["id"])})
 
     def _poll(self):
         while not self.stop.is_set():
@@ -335,6 +372,7 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, TypeError):
                 self.send(400, {"error": "invalid battery"})
                 return
+            battery = self.state.stabilize_battery(battery)
             frame = self.state.renderer.render(self.state.view(), page, now=datetime.now(PACIFIC), battery=battery)
             etag = '"' + frame.etag + '"'
             headers = {"ETag": etag, "X-Hearth-Page": frame.page, "X-Hearth-Next": frame.next_page,
