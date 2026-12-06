@@ -196,8 +196,11 @@ class Journal:
             return [(row["id"], row["transcript"]) for row in rows]
 
     def mark_confirmed(self, request_id: str):
+        # Once the family has been told over Telegram, the uncertainty is
+        # resolved as far as the device is concerned: the banner and the error
+        # state must not outlive the confirmation forever.
         with self._lock, self._db:
-            self._db.execute("UPDATE requests SET confirmed_at=? WHERE id=?",
+            self._db.execute("UPDATE requests SET confirmed_at=?,status='notified' WHERE id=? AND status='uncertain'",
                              (time.time(), request_id))
 
     def transcript(self, request_id: str) -> str:
@@ -277,5 +280,5 @@ class Journal:
             self._db.execute("UPDATE requests SET audio=NULL,speech_status='expired' WHERE audio IS NOT NULL AND updated<?",
                              (now - 86400,))
             self._db.execute("""UPDATE requests SET reply='',error='',transcript=''
-                WHERE status IN ('completed','failed','uncertain') AND updated<?""",
+                WHERE status IN ('completed','failed','uncertain','notified') AND updated<?""",
                 (now - 7 * 86400,))

@@ -69,6 +69,14 @@ void Copy(char* target,size_t capacity,const char* value) {
     if (size>=capacity) { Error();return; }
     std::memcpy(target,value,size+1);
 }
+char g_error_reported[33]{};
+// A terminal request state arms the error blink once; polling the same
+// request again must not keep the light flashing for days.
+void ErrorOnce(const char* id) {
+    if (!id || !*id || !std::strcmp(g_error_reported, id)) return;
+    Copy(g_error_reported, sizeof(g_error_reported), id);
+    Error();
+}
 Frame* AllocateFrame() {
     void* storage=heap_caps_malloc(sizeof(Frame),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
     return storage ? new(storage) Frame{} : nullptr;
@@ -300,12 +308,12 @@ void NetworkTask(void*) {
                 if(status.present && !std::strcmp(status.client,g_client)) {
                     poll_ms=HearthStatusPollMs(status.status,status.speech);
                     bool completed=!std::strcmp(status.status,"completed");
-                    bool failed=!std::strcmp(status.status,"failed") || !std::strcmp(status.status,"uncertain");
+                    bool failed=!std::strcmp(status.status,"failed") || !std::strcmp(status.status,"uncertain") || !std::strcmp(status.status,"notified");
                     bool speech_ready=!std::strcmp(status.speech,"ready");
                     bool speech_failed=!std::strcmp(status.speech,"failed");
                     if(failed || completed) {
                         g_processing=false;
-                        if(failed || speech_failed) Error();
+                        if((failed || speech_failed) && std::strcmp(status.status,"notified")) ErrorOnce(status.id);
                     }
                     if(completed && status.page[0] && std::strcmp(g_page_applied,status.id)) {
                         Copy(g_desired,sizeof(g_desired),status.page);g_steps=0;++g_nav;
