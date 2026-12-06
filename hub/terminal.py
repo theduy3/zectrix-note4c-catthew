@@ -55,7 +55,6 @@ class TerminalState:
         self.generated_at = ""
         self.cache_path = journal.path.with_name("household-view.json")
         self.battery_level = None
-        self.confirmation_sent = set()
         self._load_cached_view()
         self.renderer = Renderer()
         self.stop = threading.Event()
@@ -144,19 +143,20 @@ class TerminalState:
         agent outcome could not be verified; nothing is retried automatically."""
         if self.notify is None or not record or record.get("status") != "uncertain":
             return
-        with self.notification_lock:
-            if record["id"] in self.confirmation_sent:
-                return
-            text = record.get("transcript", "").strip()
-            heard = f'I heard: "{text[:200]}". ' if text else "I could not keep what I heard. "
-            message = ("Catthew Note4C: a voice request may not have reached me. " + heard +
-                       "Nothing was retried. If it did NOT work, please hold the button and say it again; "
-                       "if it did work, no action is needed.")
-            try:
-                self.notify.send(message)
-                self.confirmation_sent.add(record["id"])
-            except Exception:
-                pass
+        text = (record.get("transcript") or "").strip()
+        heard = f'I heard: "{text[:200]}". ' if text else "I no longer have what was heard. "
+        message = ("Catthew Note4C: a voice request may not have reached me. " + heard +
+                   "Nothing was retried. If it did NOT work, please hold the button and say it again; "
+                   "if it did work, no action is needed.")
+        try:
+            self.notify.send(message)
+            self.journal.mark_confirmed(record["id"])
+        except Exception:
+            pass
+
+    def sweep_uncertain(self):
+        for request_id, transcript in self.journal.unconfirmed_uncertain(self.device):
+            self.confirm_uncertain({"id": request_id, "status": "uncertain", "transcript": transcript})
 
     def view(self):
         with self.lock:
@@ -258,6 +258,7 @@ class TerminalState:
         while not self.stop.is_set():
             self.refresh()
             self.approvals.expire()
+            self.sweep_uncertain()
             self.dispatch_notifications()
             self.stop.wait(30)
 

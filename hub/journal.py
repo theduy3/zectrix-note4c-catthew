@@ -56,6 +56,10 @@ class Journal:
                 page TEXT NOT NULL CHECK(page IN ('weather','today','groceries'))
             );
         """)
+        columns = {row[1] for row in self._db.execute("PRAGMA table_info(requests)")}
+        if "confirmed_at" not in columns:
+            with self._db:
+                self._db.execute("ALTER TABLE requests ADD COLUMN confirmed_at REAL NOT NULL DEFAULT 0")
         row = self._db.execute("SELECT sql FROM sqlite_master WHERE name='request_pages'").fetchone()
         if row is not None and "'weather'" not in row["sql"]:
             with self._db:
@@ -182,6 +186,19 @@ class Journal:
                 ON requests.id=request_pages.request_id
                 WHERE requests.id=? AND device='note4c' AND status='completed'""", (request_id,)).fetchone()
             return row[0] if row else ""
+
+    def unconfirmed_uncertain(self, device: str):
+        """Uncertain requests whose Telegram confirmation has not gone out yet."""
+        with self._lock:
+            rows = self._db.execute("""SELECT id,transcript FROM requests
+                WHERE device=? AND status='uncertain' AND confirmed_at=0 ORDER BY created,rowid""",
+                (device,)).fetchall()
+            return [(row["id"], row["transcript"]) for row in rows]
+
+    def mark_confirmed(self, request_id: str):
+        with self._lock, self._db:
+            self._db.execute("UPDATE requests SET confirmed_at=? WHERE id=?",
+                             (time.time(), request_id))
 
     def transcript(self, request_id: str) -> str:
         """Server-side only: what was heard, retained solely for uncertain outcomes."""

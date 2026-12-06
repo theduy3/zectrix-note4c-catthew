@@ -74,10 +74,8 @@ class TerminalTests(unittest.TestCase):
         self.journal.begin_agent(job["id"], "Add milk")
         self.journal.fail(job["id"], "Hermes reported a turn error; verify the outcome.", uncertain=True)
         self.assertEqual(self.journal.transcript(job["id"]), "Add milk")
-        self.state.confirm_uncertain({"id": job["id"], "status": "uncertain",
-                                      "transcript": self.journal.transcript(job["id"])})
-        self.state.confirm_uncertain({"id": job["id"], "status": "uncertain",
-                                      "transcript": self.journal.transcript(job["id"])})
+        self.state.sweep_uncertain()
+        self.state.sweep_uncertain()
         self.assertEqual(len(self.notifications), 1)
         self.assertIn("Add milk", self.notifications[0])
         self.assertIn("Nothing was retried", self.notifications[0])
