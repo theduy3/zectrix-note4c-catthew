@@ -77,8 +77,11 @@ jobs:
           path: firmware-dist
       - name: Build the device manifest
         run: |
-          sha256=$(sha256sum firmware-dist/hearth.bin | cut -d' ' -f1)
-          size=$(stat -c %s firmware-dist/hearth.bin)
+          # The artifact preserves the uploaded directory structure.
+          binary=$(find firmware-dist -name hearth.bin | head -1)
+          test -n "$binary" && cp "$binary" /tmp/hearth.bin
+          sha256=$(sha256sum /tmp/hearth.bin | cut -d' ' -f1)
+          size=$(stat -c %s /tmp/hearth.bin)
           printf '{"commit":"%s","sha256":"%s","size":%s}\n' "$GITHUB_SHA" "$sha256" "$size" > firmware-dist/manifest.json
           cat firmware-dist/manifest.json
       - name: Publish the firmware-latest release
@@ -86,4 +89,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete firmware-latest --yes --cleanup-tag 2>/dev/null || true
-          gh release create firmware-latest firmware-dist/hearth.bin firmware-dist/manifest.json             --title "Latest Note4C firmware"             --notes "Automatic publish of ${GITHUB_SHA}; the device downloads these assets for manual OTA updates."
+          gh release create firmware-latest /tmp/hearth.bin firmware-dist/manifest.json             --title "Latest Note4C firmware"             --notes "Automatic publish of ${GITHUB_SHA}; the device downloads these assets for manual OTA updates."
