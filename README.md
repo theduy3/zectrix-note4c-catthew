@@ -10,11 +10,10 @@ This is a standalone repository owned by `theduy3`, with the current product on 
 
 - **Hold the front button:** interrupt reply playback and record once the indicator turns steady.
 - **Release:** submit the recording. The maximum recording is 30 seconds.
-- **Short-press the front button or Down:** advance a page.
-- **Short-press Up:** return to the previous page.
+- **Short-press the front button, Up or Down:** no page change; there is one screen.
 - **Hold Down:** stop audio/display work safely and enter deep sleep. The front button wakes the device.
 
-There are exactly two screens: **Tasks** and **Grocery Shopping**. Tasks shows up to five tasks due **today in America/Vancouver**, with an overflow count. Grocery records, overdue work, undated work and future work do not appear there; hidden tasks remain in the shared records until completed. Grocery Shopping shows only needed item names, up to seven at once; its empty list has no placeholder instruction. Purchased items disappear. Ask Catthew by voice to add groceries, change quantities or check off purchases. Asking for tasks refreshes and opens Tasks; asking for the shopping list or modifying groceries refreshes and opens Grocery Shopping. Replies play through the speaker, and unrelated conversation leaves the selected screen alone. Either navigation direction toggles between the two screens. Hidden calendar/notes or reply-text changes do not repaint them.
+There is one daytime screen, **home**: the date in the header, a large clock beside the current weather strip, up to four of today's tasks (America/Vancouver) in the left column and up to five needed groceries in the right column, with the battery gauge in the header. Grocery records, overdue work, undated work and future work do not appear in the task column; hidden tasks remain in the shared records until completed. Purchased grocery items disappear. Ask Catthew by voice to add groceries, change quantities or check off purchases. Replies play through the speaker, and unrelated conversation leaves the screen alone. Every page request converges on the home screen, so short navigation presses no longer change what is shown. Hidden calendar/notes or reply-text changes do not repaint it.
 
 The panel uses full refreshes; the user observed about15seconds for a page change, with flashing stopping once it settles. Navigation presses during a refresh are combined; recording and reply playback run independently. Recording and processing use the indicator rather than additional screen refreshes. An offline badge distinguishes a cached page from current data.
 
