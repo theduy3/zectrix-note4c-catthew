@@ -18,7 +18,8 @@ class FirmwareArtifactTests(unittest.TestCase):
             'flash_settings': {'flash_mode': 'dio', 'flash_size': '16MB', 'flash_freq': '80m'},
             'initial_nvs_erase': {'offset': '0x9000', 'bytes': '0x26000'}, 'files': {},
         }
-        for offset, name in [('0x0', 'bootloader/bootloader.bin'), ('0x8000', 'partition_table/partition-table.bin'), ('0x30000', 'hearth.bin')]:
+        for offset, name in [('0x0', 'bootloader/bootloader.bin'), ('0x8000', 'partition_table/partition-table.bin'),
+                             ('0x30000', 'ota_data_initial.bin'), ('0x40000', 'hearth.bin')]:
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b'public build data')
@@ -29,7 +30,7 @@ class FirmwareArtifactTests(unittest.TestCase):
         (self.root / 'note4c-manifest.json').write_text(json.dumps(self.manifest))
 
     def test_exact_artifact_is_verified_without_hardware(self):
-        self.assertEqual(verify_artifact(self.root, 'a' * 40)[::2], ['0x0', '0x8000', '0x30000'])
+        self.assertEqual(verify_artifact(self.root, 'a' * 40)[::2], ['0x0', '0x8000', '0x30000', '0x40000'])
 
     def test_corruption_and_wrong_revision_refused(self):
         with self.assertRaises(ValueError):
@@ -39,11 +40,11 @@ class FirmwareArtifactTests(unittest.TestCase):
             verify_artifact(self.root, 'a' * 40)
 
     def test_redirected_file_and_extra_region_refused(self):
-        self.manifest['files']['0x30000']['file'] = '../secret'
+        self.manifest['files']['0x40000']['file'] = '../secret'
         self.save()
         with self.assertRaises(ValueError):
             verify_artifact(self.root, 'a' * 40)
-        self.manifest['files']['0x30000']['file'] = 'hearth.bin'
+        self.manifest['files']['0x40000']['file'] = 'hearth.bin'
         self.manifest['files']['0x9000'] = dict(self.manifest['files']['0x30000'])
         self.save()
         with self.assertRaises(ValueError):
