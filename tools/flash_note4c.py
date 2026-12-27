@@ -17,11 +17,12 @@ def verify_artifact(directory, expected_commit):
         raise ValueError("artifact does not match the expected Note4C source revision")
     if manifest.get("flash_settings") != {"flash_mode": "dio", "flash_size": "16MB", "flash_freq": "80m"}:
         raise ValueError("unexpected flash settings")
-    expected_files = {"0x0": "bootloader/bootloader.bin", "0x8000": "partition_table/partition-table.bin", "0x30000": "hearth.bin"}
+    expected_files = {"0x0": "bootloader/bootloader.bin", "0x8000": "partition_table/partition-table.bin",
+                      "0x30000": "ota_data_initial.bin", "0x40000": "hearth.bin"}
     if set(manifest["files"]) != set(expected_files):
         raise ValueError("unexpected flash regions")
     files = []
-    limits = {"0x0": 0x8000, "0x8000": 0x1000, "0x30000": 0x3D0000}
+    limits = {"0x0": 0x8000, "0x8000": 0x1000, "0x30000": 0x2000, "0x40000": 0x3C0000}
     for offset, name in expected_files.items():
         item = manifest["files"][offset]
         path = directory / name
