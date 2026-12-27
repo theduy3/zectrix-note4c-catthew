@@ -141,10 +141,12 @@ class TerminalTests(unittest.TestCase):
             accepted = json.load(response)
         with self.request("/v1/utterance", data=body, headers=headers) as response:
             self.assertEqual(json.load(response)["request_id"], accepted["request_id"])
-        deadline = time.monotonic() + 3
+        # Completion is pipeline state, not speech state; poll for it so a
+        # slow runner does not race the agent stub.
+        deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
             result = self.journal.get("note4c", accepted["request_id"])
-            if result["speech_status"] == "ready":
+            if result["status"] in ("completed", "failed", "uncertain"):
                 break
             time.sleep(0.01)
         self.assertEqual(result["status"], "completed")
