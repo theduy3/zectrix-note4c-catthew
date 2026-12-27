@@ -432,7 +432,13 @@ extern "C" void app_main() {
         }
         if(g_board.WaitButton(&event,pdMS_TO_TICKS(20)) && !g_shutdown.load()) {
             g_last_activity=esp_timer_get_time();
-            if(event.button==ZectrixButton::kOk && event.action==ZectrixButtonAction::kLongPress) {
+            // Recording and sleep yield to the update gesture: once all
+            // three buttons are down, neither the 450ms nor the 900ms
+            // long-press action fires, because the gesture needs three
+            // uninterrupted seconds.
+            bool combo_held=gpio_get_level(ZECTRIX_BUTTON_OK)==0 && gpio_get_level(ZECTRIX_BUTTON_UP)==0
+                            && gpio_get_level(ZECTRIX_BUTTON_DOWN)==0;
+            if(event.button==ZectrixButton::kOk && event.action==ZectrixButtonAction::kLongPress && !combo_held) {
                 if(HearthConfigComplete(g_config)) {
                     ++g_audio_generation;
                     std::lock_guard<std::mutex> lock(g_mutex);g_suppress_audio=true;
@@ -440,7 +446,7 @@ extern "C" void app_main() {
                 } else Error();
             } else if(event.action==ZectrixButtonAction::kClick) {
                 Navigate(event.button==ZectrixButton::kUp);
-            } else if(event.button==ZectrixButton::kDown && event.action==ZectrixButtonAction::kLongPress) {
+            } else if(event.button==ZectrixButton::kDown && event.action==ZectrixButtonAction::kLongPress && !combo_held) {
                 g_sleep_requested=true;Quiesce();
             }
         }
