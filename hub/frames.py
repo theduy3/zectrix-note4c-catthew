@@ -206,8 +206,11 @@ class Renderer:
         draw = ImageDraw.Draw(image)
         draw.fontmode = "1"
         titles = {"weather": "Weather", "today": "Tasks", "groceries": "Grocery Shopping"}
-        _text(draw, 16, 12, titles[key], size=24, bold=True, width=270)
-        _text(draw, 292, 17, now.strftime("%a, %b %-d"), size=12, width=94)
+        # The header band is a fixed left-to-right chain with 4px gaps:
+        # title (16..238), date (242..318), gauge+percent (324..378).
+        # Longest measured widths: title 222, date 73, percent 29.
+        _text(draw, 16, 14, titles[key], size=22, bold=True, width=222)
+        _text(draw, 242, 17, now.strftime("%a, %b %-d"), size=12, width=76)
         self._battery(draw, battery)
         draw.rectangle((16, 44, 383, 46), fill=YELLOW)
         if key == "weather":
@@ -258,17 +261,17 @@ class Renderer:
 
     @staticmethod
     def _battery(draw, percent):
-        """Small gauge in the top-left of the header band, left of the date."""
+        """Small gauge at the far right of the header band, after the date."""
         if percent is None:
             return
         color = RED if percent < 20 else YELLOW if percent < 50 else BLACK
-        x, y, w, h = 214, 16, 18, 9
+        x, y, w, h = 324, 16, 16, 9
         draw.rectangle((x, y, x + w, y + h), outline=BLACK)
         draw.rectangle((x + w + 1, y + 2, x + w + 3, y + h - 2), fill=BLACK)
         fill = round((w - 3) * percent / 100)
         if fill:
             draw.rectangle((x + 2, y + 2, x + 1 + fill, y + h - 2), fill=color)
-        _text(draw, x + w + 6, y - 1, f"{percent}%", size=10, width=30)
+        _text(draw, x + w + 5, y - 1, f"{percent}%", size=10, width=30)
 
     @staticmethod
     def _weather(draw, weather):
