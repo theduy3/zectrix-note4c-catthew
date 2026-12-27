@@ -100,16 +100,16 @@ class TerminalTests(unittest.TestCase):
         with self.request("/v1/frame?page=today") as response:
             self.assertEqual(len(response.read()), 30000)
             self.assertEqual(response.headers["Content-Type"], "application/vnd.catthew.bwry2")
-            self.assertEqual(response.headers["X-Hearth-Page"], "today")
-            self.assertEqual(response.headers["X-Hearth-Next"], "groceries")
-            self.assertEqual(response.headers["X-Hearth-Previous"], "weather")
-            self.assertEqual(response.headers["X-Hearth-Pages"], "3")
+            self.assertEqual(response.headers["X-Hearth-Page"], "home")
+            self.assertEqual(response.headers["X-Hearth-Next"], "home")
+            self.assertEqual(response.headers["X-Hearth-Previous"], "home")
+            self.assertEqual(response.headers["X-Hearth-Pages"], "1")
             etag = response.headers["ETag"]
         with self.request("/v1/frame?page=groceries") as response:
-            self.assertEqual(response.headers["X-Hearth-Page"], "groceries")
-            self.assertEqual(response.headers["X-Hearth-Next"], "weather")
-            self.assertEqual(response.headers["X-Hearth-Previous"], "today")
-            self.assertEqual(response.headers["X-Hearth-Pages"], "3")
+            self.assertEqual(response.headers["X-Hearth-Page"], "home")
+            self.assertEqual(response.headers["X-Hearth-Next"], "home")
+            self.assertEqual(response.headers["X-Hearth-Previous"], "home")
+            self.assertEqual(response.headers["X-Hearth-Pages"], "1")
         with self.assertRaises(HTTPError) as caught:
             self.request("/v1/frame?page=today", headers={"If-None-Match": etag})
         self.assertEqual(caught.exception.code, 304)

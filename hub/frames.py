@@ -199,65 +199,85 @@ class Renderer:
     def render(self, view, page, *, now, battery=None):
         if page == "night":
             return self._night(battery=battery)
-        pages = ("weather", "today", "groceries")
-        selected = pages.index(page) if page in pages else 0
-        key = pages[selected]
+        # One screen: date, clock, current weather, today's tasks and the
+        # grocery list. The wire page is always "home" so taps and voice
+        # navigation converge instead of cycling pages.
         image = _image()
         draw = ImageDraw.Draw(image)
         draw.fontmode = "1"
-        titles = {"weather": "Weather", "today": "Tasks", "groceries": "Grocery Shopping"}
-        # The header band is a fixed left-to-right chain with 4px gaps:
-        # title (16..238), date (242..318), gauge+percent (324..378).
-        # Longest measured widths: title 222, date 73, percent 29.
-        _text(draw, 16, 14, titles[key], size=22, bold=True, width=222)
-        _text(draw, 242, 17, now.strftime("%a, %b %-d"), size=12, width=76)
+
+        _text(draw, 16, 14, now.strftime("%a, %b %-d"), size=17, bold=True, width=200)
         self._battery(draw, battery)
-        draw.rectangle((16, 44, 383, 46), fill=YELLOW)
-        if key == "weather":
-            self._weather(draw, view.get("weather"))
-        elif key == "today":
-            tasks = [task for task in view.get("tasks", [])
-                     if task.get("status") not in ("completed", "done", "cancelled")
-                     and not task.get("grocery") and not event_elapsed(task, now)
-                     and _due(task) == now.date()]
-            tasks.sort(key=lambda task: task.get("title", ""))
-            count = len(tasks)
-            label = f"Showing 5 of {count} today's tasks" if count > 5 else f"Today · {count} tasks"
-            _text(draw, 16, 57, label, size=12)
-            for index, task in enumerate(tasks[:5]):
-                self._task(draw, task, 77 + index * 34)
-            if not tasks:
-                _text(draw, 16, 90, "No tasks today.", size=20)
-        elif key == "groceries":
-            items = [item for item in view.get("groceries", []) if item.get("state") == "needed"]
-            for index, item in enumerate(items[:7]):
-                _text(draw, 16, 68 + index * 24, item.get("item"), size=18, width=368)
+        draw.rectangle((16, 42, 383, 44), fill=YELLOW)
+
+        weather = view.get("weather")
+        if weather:
+            current = weather["current"]
+            icon(draw, current["icon"], 40, 82, 44)
+            _text(draw, 74, 52, _deg(current["temp_c"]), size=34, bold=True, width=100)
+            _text(draw, 74, 92, current["label"], size=13, bold=True, width=150)
+            _text(draw, 184, 56, f"H:{_deg(current['high_c'])} L:{_deg(current['low_c'])}", size=12, width=104)
+            _text(draw, 184, 74, f"Precip {current['precip_prob']}%", size=12, width=104)
+            wind = "--" if current["wind_kmh"] is None else str(current["wind_kmh"])
+            _text(draw, 184, 92, f"Wind {wind} km/h", size=12, width=104)
+            hour_minute = now.strftime("%-I:%M")
+            suffix = now.strftime("%p").lower()
+            big = _font(30, True)
+            small = _font(13)
+            start_x = 384 - big.getlength(hour_minute) - small.getlength(" " + suffix)
+            draw.text((start_x, 56), hour_minute, font=big, fill=BLACK, anchor="lt")
+            draw.text((start_x + big.getlength(hour_minute), 74), " " + suffix, font=small, fill=BLACK, anchor="lt")
+        else:
+            _text(draw, 16, 70, "Weather unavailable.", size=16)
+
+        draw.line((16, 118, 383, 118), fill=BLACK)
+
+        tasks = [task for task in view.get("tasks", [])
+                 if task.get("status") not in ("completed", "done", "cancelled")
+                 and not task.get("grocery") and not event_elapsed(task, now)
+                 and _due(task) == now.date()]
+        tasks.sort(key=lambda task: task.get("title", ""))
+        items = [item for item in view.get("groceries", []) if item.get("state") == "needed"]
+
+        _text(draw, 16, 126, f"Today · {len(tasks)}", size=13, bold=True, width=160)
+        _text(draw, 210, 126, f"Groceries · {len(items)}", size=13, bold=True, width=174)
+        draw.line((200, 122, 200, 268), fill=BLACK)
+
+        for index, task in enumerate(tasks[:4]):
+            self._task(draw, task, 148 + index * 28)
+        if not tasks:
+            _text(draw, 16, 150, "Nothing due.", size=14, width=170)
+
+        for index, item in enumerate(items[:5]):
+            _text(draw, 210, 148 + index * 23, "\u00b7 " + (item.get("item") or ""), size=14, width=174)
+        if not items:
+            _text(draw, 210, 150, "List is empty.", size=14, width=170)
+
+        warned = False
         if (view.get("request") or {}).get("status") in ("failed", "uncertain"):
-            draw.rectangle((16, 249, 383, 269), fill=RED)
             warning = "Request unconfirmed · check before repeating"
             if view.get("stale"):
                 warning = "Request unconfirmed · saved data · check records"
-            _text(draw, 23, 252, warning, size=11, color=WHITE, width=354)
+            draw.rectangle((16, 272, 383, 292), fill=RED)
+            _text(draw, 23, 276, warning, size=11, color=WHITE, width=354)
+            warned = True
         elif view.get("reply_speech_status") == "failed":
-            draw.rectangle((16, 249, 383, 269), fill=YELLOW)
             warning = ("Spoken reply unavailable · showing saved data" if view.get("stale")
                        else "Spoken reply unavailable · check current records")
-            _text(draw, 23, 252, warning, size=11, width=354)
+            draw.rectangle((16, 272, 383, 292), fill=YELLOW)
+            _text(draw, 23, 276, warning, size=11, width=354)
+            warned = True
         elif view.get("stale"):
-            draw.rectangle((16, 249, 383, 269), fill=YELLOW)
-            _text(draw, 23, 252, "Some records unavailable · showing saved data", size=11, width=354)
+            draw.rectangle((16, 272, 383, 292), fill=YELLOW)
+            _text(draw, 23, 276, "Some records unavailable · showing saved data", size=11, width=354)
+            warned = True
         elif view.get("approval_pending"):
-            _text(draw, 16, 252, "Calendar approval waiting in Telegram", size=12, color=RED)
-        draw.line((16, 274, 383, 274), fill=BLACK)
-        following, previous = pages[(selected + 1) % len(pages)], pages[(selected - 1) % len(pages)]
-        label = {"weather": "weather", "today": "tasks", "groceries": "groceries"}[following]
-        footer = f"Tap for {label} · {selected + 1}/{len(pages)}"
-        if key == "groceries" and len(items) > 7:
-            footer += f" · +{len(items) - 7} more"
-        _text(draw, 16, 282, footer, size=11, width=285)
-        # The device overlays its small OFFLINE badge in this reserved area.
+            _text(draw, 16, 276, "Calendar approval waiting in Telegram", size=12, color=RED)
+        if not warned:
+            draw.line((16, 272, 383, 272), fill=BLACK)
+        # The device overlays its small OFFLINE badge in the bottom-right area.
         pixels = pack_frame(image)
-        return Frame(pixels, hashlib.sha256(pixels).hexdigest(), key, following, previous, len(pages))
+        return Frame(pixels, hashlib.sha256(pixels).hexdigest(), "home", "home", "home", 1)
 
     @staticmethod
     def _battery(draw, percent):
@@ -317,9 +337,10 @@ class Renderer:
         _text(draw, 60, 185, "to talk to Catthew", size=22, width=280)
         _text(draw, 60, 230, "Good night", size=14, width=280)
         pixels = pack_frame(image)
-        return Frame(pixels, hashlib.sha256(pixels).hexdigest(), "night", "weather", "weather", 3)
+        return Frame(pixels, hashlib.sha256(pixels).hexdigest(), "night", "home", "home", 1)
 
     @staticmethod
     def _task(draw, task, y):
-        draw.rectangle((16, y + 3, 27, y + 14), outline=BLACK)
-        _text(draw, 36, y, task.get("title") or "Family task", size=17, width=346)
+        # Single-screen home: tasks live in the left column, 16..198 wide.
+        draw.rectangle((16, y + 3, 26, y + 13), outline=BLACK)
+        _text(draw, 32, y, task.get("title") or "Family task", size=15, width=162)

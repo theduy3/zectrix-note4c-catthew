@@ -221,17 +221,17 @@ class TerminalState:
                 self.journal.begin_agent(job["id"], text)
                 agent_started = True
                 prompt = ("Catthew Note4C voice channel: have a general conversation on any topic, with a concise English reply for speech only. "
-                          "Weather, Tasks and Grocery Shopping are the only display pages, not limits on what we can discuss. "
-                          "When asked about weather, use household_weather and answer verbally; select page weather only when asked to show the weather. "
+                          "The device shows one home screen with the date, clock, current weather, today's tasks and the grocery list; everything is already visible. "
+                          "When asked about weather, use household_weather and answer verbally; do not select a page. "
                           "For remembered household facts, inventory and item locations, use household_search_notes to check current shared records. "
                           "Use household_remember to save user-provided facts on Bluehost for retrieval from Telegram and this device; "
                           "use household_update_memory with the latest revision to correct an existing managed fact. "
                           "Remembering inventory is not a task or grocery purchase and does not select a screen. "
-                          "When asked for tasks, use household_tasks_read and note4c_show_page with page today. "
+                          "When asked for tasks, use household_tasks_read. "
                           "For a general task request report today's non-grocery work; answer explicit requests for other dates verbally. "
-                          "The Tasks screen always remains limited to today's non-grocery tasks. "
-                          "When asked for the grocery shopping list or to change it, use the shared household_grocery tools and note4c_show_page with page groceries. "
-                          "Pass this exact request reference as request_id to note4c_show_page; unrelated chat leaves the screen alone. "
+                          "The home screen always remains limited to today's non-grocery tasks. "
+                          "When asked for the grocery shopping list or to change it, use the shared household_grocery tools. "
+                          "Pass this exact request reference as request_id to note4c_show_page when you do use it; unrelated chat leaves the screen alone. "
                           "Confirm changes only from successful tool results. "
                           f"Household timezone America/Vancouver; local time {datetime.now(PACIFIC).isoformat(timespec='seconds')}. "
                           f"Request reference {job['id']}. Use this reference in operation IDs; calendar changes need private approval.\n\n" + text)

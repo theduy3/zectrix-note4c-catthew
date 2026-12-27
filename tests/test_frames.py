@@ -62,19 +62,16 @@ class FrameTests(unittest.TestCase):
         self.assertEqual(first.pixels, again.pixels)
         self.assertEqual(first.etag, hashlib.sha256(first.pixels).hexdigest())
 
-    def test_navigation_is_exactly_tasks_and_groceries_even_with_overflow(self):
+    def test_every_page_request_converges_on_the_single_home_screen(self):
         renderer = Renderer()
         view = fixture()
-        view["reply"] = "A long response with useful family details. " * 100
         view["tasks"] *= 20
         view["groceries"] = [{"id": str(i), "item": "Grocery " + str(i), "state": "needed"} for i in range(100)]
-        daily = renderer.render(view, "today", now=NOW)
-        grocery = renderer.render(view, daily.next_page, now=NOW)
-        weather = renderer.render(view, grocery.next_page, now=NOW)
-        self.assertEqual((weather.page, daily.page, grocery.page), ("weather", "today", "groceries"))
-        self.assertEqual((weather.next_page, daily.next_page, grocery.next_page), ("today", "groceries", "weather"))
-        self.assertEqual((weather.previous_page, daily.previous_page, grocery.previous_page), ("groceries", "weather", "today"))
-        self.assertTrue(all(frame.pages == 3 and len(frame.pixels) == 30000 for frame in (daily, grocery, weather)))
+        frames = [renderer.render(view, page, now=NOW) for page in ("weather", "today", "groceries", "home", "anything")]
+        self.assertTrue(all(frame.page == "home" for frame in frames))
+        self.assertTrue(all(frame.next_page == "home" and frame.previous_page == "home" for frame in frames))
+        self.assertTrue(all(frame.pages == 1 and len(frame.pixels) == 30000 for frame in frames))
+        self.assertTrue(all(frame.pixels == frames[0].pixels for frame in frames))
 
     def test_tasks_show_today_only_and_exclude_groceries(self):
         renderer, view = Renderer(), fixture()
@@ -129,18 +126,19 @@ class FrameTests(unittest.TestCase):
                               "high_c": 9, "low_c": 2, "precip_prob": 55}] * 7}
         view["weather"] = weather
         frame = renderer.render(view, "weather", now=NOW)
-        self.assertEqual((frame.page, frame.next_page, frame.pages), ("weather", "today", 3))
+        self.assertEqual((frame.page, frame.next_page, frame.pages), ("home", "home", 1))
         self.assertEqual(len(frame.pixels), 30000)
-        self.assertNotEqual(frame.pixels, renderer.render(view, "today", now=NOW).pixels)
+        with_weather = frame.pixels
         view["weather"] = None
         fallback = renderer.render(view, "weather", now=NOW)
-        self.assertEqual(fallback.page, "weather")
+        self.assertEqual(fallback.page, "home")
+        self.assertNotEqual(with_weather, fallback.pixels)
 
     def test_night_page_is_not_part_of_daytime_rotation(self):
         renderer = Renderer()
         view = fixture()
         night = renderer.render(view, "night", now=NOW)
-        self.assertEqual((night.page, night.next_page, night.previous_page), ("night", "weather", "weather"))
+        self.assertEqual((night.page, night.next_page, night.previous_page), ("night", "home", "home"))
         self.assertEqual(len(night.pixels), 30000)
         for page in ("weather", "today", "groceries"):
             frame = renderer.render(view, page, now=NOW)
@@ -166,14 +164,13 @@ class FrameTests(unittest.TestCase):
         view["tasks"][0]["title"] = "A genuine overdue task remains actionable"
         self.assertEqual(renderer.render(view, "today", now=NOW).pixels, original)
 
-    def test_grocery_changes_update_only_its_screen_and_purchases_disappear(self):
+    def test_grocery_changes_update_the_home_screen_and_purchases_disappear(self):
         renderer, view = Renderer(), fixture()
-        before = {key: renderer.render(view, key, now=NOW).pixels for key in ("today", "groceries")}
+        before = renderer.render(view, "home", now=NOW).pixels
         view["groceries"] = [{"id": "milk", "item": "Milk (2 litres)", "state": "needed"}]
-        self.assertNotEqual(renderer.render(view, "groceries", now=NOW).pixels, before["groceries"])
-        self.assertEqual(renderer.render(view, "today", now=NOW).pixels, before["today"])
+        self.assertNotEqual(renderer.render(view, "home", now=NOW).pixels, before)
         view["groceries"][0]["state"] = "purchased"
-        self.assertEqual(renderer.render(view, "groceries", now=NOW).pixels, before["groceries"])
+        self.assertEqual(renderer.render(view, "home", now=NOW).pixels, before)
 
     def test_source_errors_and_unknown_outcomes_are_visibly_distinct(self):
         renderer = Renderer()
