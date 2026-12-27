@@ -220,8 +220,12 @@ class Renderer:
             _text(draw, 184, 74, f"Precip {current['precip_prob']}%", size=12, width=104)
             wind = "--" if current["wind_kmh"] is None else str(current["wind_kmh"])
             _text(draw, 184, 92, f"Wind {wind} km/h", size=12, width=104)
-            hour_minute = now.strftime("%-I:%M")
-            suffix = now.strftime("%p").lower()
+            # The clock steps in 20-minute buckets so the panel repaints at
+            # most every twenty minutes unless groceries, tasks or weather
+            # change; minute-exact time would force a full refresh constantly.
+            bucket = now.replace(minute=(now.minute // 20) * 20, second=0, microsecond=0)
+            hour_minute = bucket.strftime("%-I:%M")
+            suffix = bucket.strftime("%p").lower()
             big = _font(30, True)
             small = _font(13)
             start_x = 384 - big.getlength(hour_minute) - small.getlength(" " + suffix)
