@@ -285,13 +285,15 @@ class Renderer:
         if percent is None:
             return
         color = RED if percent < 20 else YELLOW if percent < 50 else BLACK
-        x, y, w, h = 324, 16, 16, 9
+        # x368..379 rows 13..25 are reserved for the device-rendered Wi-Fi
+        # glyph; the percent must end before it.
+        x, y, w, h = 314, 16, 16, 9
         draw.rectangle((x, y, x + w, y + h), outline=BLACK)
         draw.rectangle((x + w + 1, y + 2, x + w + 3, y + h - 2), fill=BLACK)
         fill = round((w - 3) * percent / 100)
         if fill:
             draw.rectangle((x + 2, y + 2, x + 1 + fill, y + h - 2), fill=color)
-        _text(draw, x + w + 5, y - 1, f"{percent}%", size=10, width=30)
+        _text(draw, x + w + 5, y - 1, f"{percent}%", size=9, width=27)
 
     @staticmethod
     def _weather(draw, weather):

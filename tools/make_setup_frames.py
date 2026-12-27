@@ -32,6 +32,31 @@ def main():
     draw.fontmode = "1"
     draw.text((10, 2), "OFFLINE", font=_font(11, True), fill=WHITE, anchor="lt")
     (destination / "offline_badge.bin").write_bytes(pack_pixels(badge.tobytes()))
+    # 12x13 Wi-Fi glyph (2bpp) for the header's connected indicator, overlaid
+    # by the device at x368..379 rows 13..25: three hand-drawn arcs over a dot.
+    # Crafted bitmap because PIL arcs alias badly at this size.
+    rows = [
+        "            ",
+        "   #######  ",
+        "  ##     ## ",
+        " #         #",
+        "            ",
+        "    #####   ",
+        "   ##   ##  ",
+        "            ",
+        "     ###    ",
+        "    ## ##   ",
+        "            ",
+        "     ###    ",
+        "     ###    ",
+    ]
+    glyph = Image.new("P", (12, 13), WHITE)
+    glyph.putpalette(PALETTE)
+    for gy, row in enumerate(rows):
+        for gx, ch in enumerate(row):
+            if ch == "#":
+                glyph.putpixel((gx, gy), BLACK)
+    (destination / "wifi_glyph.bin").write_bytes(pack_pixels(glyph.tobytes()))
     print("Public setup frame: 30000 bytes; offline badge: 320 bytes")
 
 

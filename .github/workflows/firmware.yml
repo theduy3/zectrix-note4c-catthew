@@ -60,3 +60,30 @@ jobs:
             firmware/build/flasher_args.json
             firmware/build/note4c-manifest.json
             firmware/dependencies.lock
+
+  release:
+    # Publishes the firmware the device downloads for its manual OTA update.
+    # Only main updates the pinned release; pull requests only build.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@634f93f31f364cf805eb6ab6c582ba8de2edcf8c # v5.0.0
+        with:
+          name: note4c-firmware
+          path: firmware-dist
+      - name: Build the device manifest
+        run: |
+          sha256=$(sha256sum firmware-dist/hearth.bin | cut -d' ' -f1)
+          size=$(stat -c %s firmware-dist/hearth.bin)
+          printf '{"commit":"%s","sha256":"%s","size":%s}\n' "$GITHUB_SHA" "$sha256" "$size" > firmware-dist/manifest.json
+          cat firmware-dist/manifest.json
+      - name: Publish the firmware-latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete firmware-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create firmware-latest firmware-dist/hearth.bin firmware-dist/manifest.json             --title "Latest Note4C firmware"             --notes "Automatic publish of ${GITHUB_SHA}; the device downloads these assets for manual OTA updates."

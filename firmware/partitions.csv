@@ -1,6 +1,10 @@
-# NOTE4C only. The larger NVS holds transactional cached30000-byte frames.
-# The first installation erases this partition after verifying the factory dump.
+# NOTE4C only. The larger NVS holds transactional cached 30000-byte frames
+# and the provisioned Wi-Fi/device configuration; it keeps its original
+# offset so devices upgrading from the factory-only table keep their
+# configuration. OTA slots start where the single factory app used to be.
 # Name,    Type, SubType, Offset,   Size,      Flags
 nvs,       data, nvs,     0x9000,   0x26000,
 phy_init,  data, phy,     0x2f000,  0x1000,
-factory,   app,  factory, 0x30000,  0x3d0000,
+otadata,   data, ota,     0x30000,  0x2000,
+ota_0,     app,  ota_0,   0x40000,  0x3c0000,
+ota_1,     app,  ota_1,  0x400000,  0x3c0000,

@@ -16,6 +16,7 @@
 #include "hearth_audio.h"
 #include "hearth_config.h"
 #include "hearth_net.h"
+#include "hearth_ota.h"
 #include "hearth_pages.h"
 #include "hearth_protocol.h"
 #include "hearth_wifi.h"
@@ -26,6 +27,7 @@
 
 extern const uint8_t setup_frame[] asm("_binary_setup_frame_bin_start");
 extern const uint8_t offline_badge[] asm("_binary_offline_badge_bin_start");
+extern const uint8_t wifi_glyph[] asm("_binary_wifi_glyph_bin_start");
 
 namespace {
 constexpr uint32_t kCacheMagic=0x43504631;
@@ -55,6 +57,8 @@ std::atomic<bool> g_audio_stopped{false},g_display_stopped{false},g_sleep_reques
 std::atomic<uint32_t> g_audio_generation{0};
 std::atomic<bool> g_record{false},g_capture_ready{false},g_audio_busy{false},g_display_busy{false},g_online{false},g_clock_ready{false},g_processing{false},g_shutdown{false},g_cache_safe{false};
 std::atomic<int64_t> g_error_until{0};
+int64_t g_update_since=0;
+bool g_update_started=false;
 std::atomic<unsigned> g_capture_count{0},g_capture_ms{0},g_upload_count{0},g_frame_count{0};
 std::atomic<int> g_capture_result{-1},g_upload_result{-1},g_frame_result{-1};
 uint32_t g_capture_generation=0;
@@ -133,6 +137,8 @@ void DisplayTask(void*) {
             g_display_busy=true;g_cache_safe=false;
             std::memcpy(paint,target->pixels,kHearthFrameBytes);
             if(now_offline) for(size_t row=0;row<16;++row) std::memcpy(paint+(280+row)*100+76,offline_badge+row*20,20);
+            // Wi-Fi glyph at x368..379 rows 13..25: 12px wide = 3 bytes per row.
+            if(HearthWifiConnected()) for(size_t row=0;row<13;++row) std::memcpy(paint+(13+row)*100+92,wifi_glyph+row*3,3);
             esp_err_t result=zectrix_epd_refresh_full_2bpp(epd,paint,kHearthFrameBytes);
             g_display_busy=false;
             if(result==ESP_OK) {
@@ -346,6 +352,7 @@ void NetworkTask(void*) {
             if(frame) {++g_frame_count;ZectrixPowerSnapshot power=g_board.ReadPowerSnapshot();int battery=power.battery_valid?power.battery_percent:-1;fetched=HearthFetchFrame(g_config,desired,etag,battery,frame->pixels,&frame->info,&unchanged);g_frame_result=fetched;}
             if(frame && fetched==ESP_OK) {
                 g_online=true;failures=0;
+                HearthOtaMarkValid();
                 {
                     std::lock_guard<std::mutex> lock(g_mutex);
                     if(nav==g_nav) {
@@ -438,6 +445,31 @@ extern "C" void app_main() {
             }
         }
         int64_t now=esp_timer_get_time();
+        // All three buttons held together for three seconds is the manual
+        // update gesture: download the latest release firmware and reboot
+        // into it. Level-triggered on purpose so the user can start the
+        // gesture at any time, including mid-recording.
+        bool combo=gpio_get_level(ZECTRIX_BUTTON_OK)==0 && gpio_get_level(ZECTRIX_BUTTON_UP)==0
+                   && gpio_get_level(ZECTRIX_BUTTON_DOWN)==0;
+        if(combo) {
+            if(!g_update_since) g_update_since=now;
+            else if(!g_update_started && now-g_update_since>=3000000) {
+                g_update_started=true;
+                g_board.SetPowerLed(true);
+                HearthOtaResult result=HearthOtaUpdateFromRelease();
+                if(result==HearthOtaResult::kUpdated) {
+                    vTaskDelay(pdMS_TO_TICKS(800));
+                    esp_restart();
+                }
+                // Already-current and failures both return to normal work;
+                // the LED blinks once for a failure so the gesture answers.
+                if(result==HearthOtaResult::kFailed) Error();
+                g_update_since=0;
+                g_update_started=false;
+            }
+        } else {
+            g_update_since=0;
+        }
         // A voice turn holds the light solid from the moment recording is
         // accepted, so a held front button answers the user immediately;
         // capture readiness is a detail of the same turn, not a new state.
