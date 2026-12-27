@@ -8,7 +8,7 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
-#include "mbedtls/sha256.h"
+#include "psa/crypto.h"
 
 #ifndef HEARTH_COMMIT
 #define HEARTH_COMMIT "unknown"
@@ -171,15 +171,20 @@ HearthOtaResult HearthOtaUpdateFromRelease() {
         esp_http_client_cleanup(client);
         return HearthOtaResult::kFailed;
     }
-    mbedtls_sha256_context hash;
-    mbedtls_sha256_init(&hash);
-    mbedtls_sha256_starts(&hash, 0);
+    psa_hash_operation_t hash = psa_hash_operation_init();
+    if (psa_hash_setup(&hash, PSA_ALG_SHA_256) != PSA_SUCCESS) {
+        esp_ota_abort(update);
+        esp_http_client_close(client);
+        esp_http_client_cleanup(client);
+        free(buffer);
+        return HearthOtaResult::kFailed;
+    }
     int64_t written = 0;
     bool failed = false;
     while (written < length && !failed) {
         int n = esp_http_client_read(client, reinterpret_cast<char*>(buffer->data), kBufferSize);
         if (n <= 0) { failed = true; break; }
-        mbedtls_sha256_update(&hash, buffer->data, static_cast<size_t>(n));
+        psa_hash_update(&hash, buffer->data, static_cast<size_t>(n));
         if (esp_ota_write(update, buffer->data, static_cast<size_t>(n)) != ESP_OK) { failed = true; break; }
         written += n;
         if ((written % (128 * 1024)) < kBufferSize) {
@@ -187,8 +192,8 @@ HearthOtaResult HearthOtaUpdateFromRelease() {
         }
     }
     uint8_t digest[32] = {};
-    mbedtls_sha256_finish(&hash, digest);
-    mbedtls_sha256_free(&hash);
+    size_t digest_length = 0;
+    psa_hash_finish(&hash, digest, sizeof(digest), &digest_length);
     free(buffer);
     esp_http_client_close(client);
     esp_http_client_cleanup(client);
