@@ -1,11 +1,13 @@
 #pragma once
-// Daytime page rotation and night schedule for the Note4C, Pacific local time.
-// Daytime is 06:00-22:00; pages rotate weather -> today -> groceries on clock
-// ticks :00,:10,:20,... Outside that window the device sleeps until 06:00.
+// Night schedule for the Note4C, Pacific local time.
+// Daytime is 06:00-22:00. There is one screen, "home"; the rotation slots
+// still change which page the device asks for on clock ticks, but every
+// daytime slot asks for the same screen. Outside that window the device
+// sleeps until 06:00.
 
 inline const char* HearthSlotPage(int slot) {
-    static const char* const pages[3] = {"weather", "today", "groceries"};
-    return pages[((slot % 3) + 3) % 3];
+    (void)slot;
+    return "home";
 }
 
 inline int HearthRotationSlot(int minute) { return (minute / 10) % 3; }

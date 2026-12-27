@@ -4,17 +4,10 @@
 #include "../firmware/main/hearth_pages.h"
 
 int main() {
-    // Rotation ticks: :00-:09 weather, :10-:19 tasks, :20-:29 groceries, repeat.
-    assert(!std::strcmp(HearthSlotPage(HearthRotationSlot(0)), "weather"));
-    assert(!std::strcmp(HearthSlotPage(HearthRotationSlot(9)), "weather"));
-    assert(!std::strcmp(HearthSlotPage(HearthRotationSlot(10)), "today"));
-    assert(!std::strcmp(HearthSlotPage(HearthRotationSlot(19)), "today"));
-    assert(!std::strcmp(HearthSlotPage(HearthRotationSlot(20)), "groceries"));
-    assert(!std::strcmp(HearthSlotPage(HearthRotationSlot(29)), "groceries"));
-    assert(!std::strcmp(HearthSlotPage(HearthRotationSlot(30)), "weather"));
-    assert(!std::strcmp(HearthSlotPage(HearthRotationSlot(40)), "today"));
-    assert(!std::strcmp(HearthSlotPage(HearthRotationSlot(50)), "groceries"));
-    assert(!std::strcmp(HearthSlotPage(HearthRotationSlot(59)), "groceries"));
+    // One screen: every rotation slot asks for the home page.
+    for (int minute = 0; minute < 60; ++minute) {
+        assert(!std::strcmp(HearthSlotPage(HearthRotationSlot(minute)), "home"));
+    }
 
     // Daytime window is [06:00, 22:00).
     assert(!HearthDaytime(5));

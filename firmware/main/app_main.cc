@@ -458,7 +458,7 @@ extern "C" void app_main() {
                 g_voice_until=0;
                 if(day) {
                     std::lock_guard<std::mutex> lock(g_mutex);
-                    if(std::strcmp(g_desired,"weather")) {Copy(g_desired,sizeof(g_desired),"weather");g_steps=0;++g_nav;}
+                    if(std::strcmp(g_desired,"home")) {Copy(g_desired,sizeof(g_desired),"home");g_steps=0;++g_nav;}
                 }
             }
             if(day) {
