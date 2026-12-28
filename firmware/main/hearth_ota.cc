@@ -16,10 +16,14 @@
 
 namespace {
 constexpr const char* kTag = "hearth_ota";
+// The home Dell server mirrors the pinned GitHub release into
+// ~/note4c-ota/www every ten minutes and serves it over LAN HTTPS with a
+// real Let's Encrypt certificate, so updates do not depend on the internet
+// path to GitHub once the mirror is fresh.
 constexpr const char* kManifestUrl =
-    "https://github.com/theduy3/zectrix-note4c-catthew/releases/download/firmware-latest/manifest.json";
+    "https://note4c.theduy.cloud:8449/manifest.json";
 constexpr const char* kBinaryUrl =
-    "https://github.com/theduy3/zectrix-note4c-catthew/releases/download/firmware-latest/hearth.bin";
+    "https://note4c.theduy.cloud:8449/hearth.bin";
 constexpr size_t kBufferSize = 4096;
 constexpr int64_t kMaxImageBytes = 0x3c0000;  // matches the OTA slot size in partitions.csv
 
