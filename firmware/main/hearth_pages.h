@@ -1,5 +1,9 @@
 #pragma once
-// Night schedule for the Note4C, Pacific local time.
+// Night schedule for the Note4C, Vancouver local time. British Columbia
+// stopped observing daylight saving time on 2026-11-01, so its civil time is
+// permanently UTC-7 and the POSIX rule has no DST portion.
+inline constexpr const char* kHearthTimeZone = "MST7";
+
 // Daytime is 06:00-22:00. There is one screen, "home"; the rotation slots
 // still change which page the device asks for on clock ticks, but every
 // daytime slot asks for the same screen. Outside that window the device

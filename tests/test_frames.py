@@ -2,11 +2,14 @@ import copy
 import hashlib
 import unittest
 from datetime import datetime
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from PIL import Image
 
-from hub.frames import Renderer, pack_frame
+import hub.frames
+from hub.frames import BLACK, Renderer, pack_frame, unpack_frame
+from hub.household import PACIFIC
 
 
 NOW = datetime(2026, 11, 12, 10, 0, tzinfo=ZoneInfo("America/Vancouver"))
@@ -51,6 +54,34 @@ class FrameTests(unittest.TestCase):
         with_battery = renderer.render(fixture(), "night", now=NOW, battery=42)
         without = renderer.render(fixture(), "night", now=NOW)
         self.assertNotEqual(with_battery.pixels, without.pixels)
+
+    def test_vancouver_is_fixed_utc_minus_seven_after_daylight_saving_ended(self):
+        self.assertEqual(PACIFIC.utcoffset(datetime(2026, 12, 28)).total_seconds(), -7 * 3600)
+        self.assertEqual(datetime(2026, 12, 28, 19, tzinfo=PACIFIC).isoformat(), "2026-12-28T19:00:00-07:00")
+
+    def test_compact_home_shows_seven_rows_and_leaves_the_wifi_glyph_area_blank(self):
+        renderer = Renderer()
+        view = fixture()
+        view["tasks"] = [{"title": "Task " + str(index), "due": "2026-11-12", "status": "open"} for index in range(8)]
+        view["groceries"] = [{"item": "Grocery " + str(index), "state": "needed"} for index in range(8)]
+        labels = []
+        original = hub.frames._text
+        def capture(*args, **kwargs):
+            labels.append((args[1], args[2], str(args[3])))
+            return original(*args, **kwargs)
+        with patch.object(hub.frames, "_text", side_effect=capture):
+            frame = renderer.render(view, "home", now=NOW, battery=85)
+        rows = sorted({y for x, y, label in labels if x in (16, 32, 210) and y >= 100})
+        self.assertEqual(rows, [100, 124, 148, 172, 196, 220, 244])
+        task_rows = [label for x, y, label in labels if x == 32 and y >= 100]
+        grocery_rows = [label for x, y, label in labels if x == 210 and y >= 100]
+        self.assertEqual(len(task_rows), 7)
+        self.assertEqual(len(grocery_rows), 7)
+        pixels = unpack_frame(frame.pixels)
+        for y in range(35, 48):
+            for x in range(372, 384):
+                self.assertEqual(pixels.getpixel((x, y)), 1, "server pixels must leave the device Wi-Fi glyph area white")
+        self.assertNotEqual(pixels.getpixel((338, 15)), 1, "the home battery gauge belongs at the compact header edge")
 
     def test_polling_and_normal_voice_progress_do_not_repaint_the_board(self):
         renderer = Renderer()

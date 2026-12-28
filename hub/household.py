@@ -15,14 +15,17 @@ import sys
 import tempfile
 import uuid
 from contextlib import contextmanager
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import yaml
 from markdown_it import MarkdownIt
 
-PACIFIC = ZoneInfo("America/Vancouver")
+# Vancouver stopped observing daylight saving time on 2026-11-01. The device
+# cannot update a zoneinfo database over OTA, so firmware and the renderer use
+# the same fixed UTC-7 civil time. Calendar records still carry the IANA name
+# "America/Vancouver" for Google Calendar.
+PACIFIC = timezone(timedelta(hours=-7), "MST")
 
 
 class VaultLoader(yaml.SafeLoader):

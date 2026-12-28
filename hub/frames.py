@@ -206,35 +206,29 @@ class Renderer:
         draw = ImageDraw.Draw(image)
         draw.fontmode = "1"
 
-        _text(draw, 16, 14, now.strftime("%a, %b %-d"), size=17, bold=True, width=200)
-        self._battery(draw, battery)
-        draw.rectangle((16, 42, 383, 44), fill=YELLOW)
+        _text(draw, 16, 13, now.strftime("%a, %b %-d"), size=15, bold=True, width=145)
+        # The clock steps in 20-minute buckets so the panel repaints at most
+        # every twenty minutes unless groceries, tasks or weather change;
+        # minute-exact time would force a full refresh constantly.
+        bucket = now.replace(minute=(now.minute // 20) * 20, second=0, microsecond=0)
+        hour_minute = bucket.strftime("%-I:%M")
+        clock = _font(34, True)
+        suffix = _font(13)
+        draw.text((15, 56), hour_minute, font=clock, fill=BLACK, anchor="ls")
+        draw.text((21 + clock.getlength(hour_minute), 56), bucket.strftime("%p").lower(), font=suffix, fill=BLACK, anchor="ls")
+        self._battery(draw, battery, stacked=True)
 
         weather = view.get("weather")
         if weather:
             current = weather["current"]
-            icon(draw, current["icon"], 40, 82, 44)
-            _text(draw, 74, 52, _deg(current["temp_c"]), size=34, bold=True, width=100)
-            _text(draw, 74, 92, current["label"], size=13, bold=True, width=150)
-            _text(draw, 184, 56, f"H:{_deg(current['high_c'])} L:{_deg(current['low_c'])}", size=12, width=104)
-            _text(draw, 184, 74, f"Precip {current['precip_prob']}%", size=12, width=104)
+            icon(draw, current["icon"], 174, 35, 39)
+            _text(draw, 202, 13, f"{_deg(current['temp_c'])} · {current['label']}", size=14, bold=True, width=129)
+            _text(draw, 202, 33, f"H:{_deg(current['high_c'])} L:{_deg(current['low_c'])} · Precip {current['precip_prob']}%", size=10, width=129)
             wind = "--" if current["wind_kmh"] is None else str(current["wind_kmh"])
-            _text(draw, 184, 92, f"Wind {wind} km/h", size=12, width=104)
-            # The clock steps in 20-minute buckets so the panel repaints at
-            # most every twenty minutes unless groceries, tasks or weather
-            # change; minute-exact time would force a full refresh constantly.
-            bucket = now.replace(minute=(now.minute // 20) * 20, second=0, microsecond=0)
-            hour_minute = bucket.strftime("%-I:%M")
-            suffix = bucket.strftime("%p").lower()
-            big = _font(30, True)
-            small = _font(13)
-            start_x = 384 - big.getlength(hour_minute) - small.getlength(" " + suffix)
-            draw.text((start_x, 56), hour_minute, font=big, fill=BLACK, anchor="lt")
-            draw.text((start_x + big.getlength(hour_minute), 74), " " + suffix, font=small, fill=BLACK, anchor="lt")
+            _text(draw, 202, 49, f"Wind {wind} km/h", size=10, width=129)
         else:
-            _text(draw, 16, 70, "Weather unavailable.", size=16)
-
-        draw.line((16, 118, 383, 118), fill=BLACK)
+            _text(draw, 202, 28, "Weather unavailable.", size=13, width=129)
+        draw.rectangle((16, 64, 383, 66), fill=YELLOW)
 
         tasks = [task for task in view.get("tasks", [])
                  if task.get("status") not in ("completed", "done", "cancelled")
@@ -243,19 +237,19 @@ class Renderer:
         tasks.sort(key=lambda task: task.get("title", ""))
         items = [item for item in view.get("groceries", []) if item.get("state") == "needed"]
 
-        _text(draw, 16, 126, f"Today · {len(tasks)}", size=13, bold=True, width=160)
-        _text(draw, 210, 126, f"Groceries · {len(items)}", size=13, bold=True, width=174)
-        draw.line((200, 122, 200, 268), fill=BLACK)
+        _text(draw, 16, 78, f"Today · {len(tasks)}", size=13, bold=True, width=160)
+        _text(draw, 210, 78, f"Groceries · {len(items)}", size=13, bold=True, width=174)
+        draw.line((200, 76, 200, 263), fill=BLACK)
 
-        for index, task in enumerate(tasks[:4]):
-            self._task(draw, task, 148 + index * 28)
+        for index, task in enumerate(tasks[:7]):
+            self._task(draw, task, 100 + index * 24)
         if not tasks:
-            _text(draw, 16, 150, "Nothing due.", size=14, width=170)
+            _text(draw, 16, 102, "Nothing due.", size=14, width=170)
 
-        for index, item in enumerate(items[:5]):
-            _text(draw, 210, 148 + index * 23, "\u00b7 " + (item.get("item") or ""), size=14, width=174)
+        for index, item in enumerate(items[:7]):
+            _text(draw, 210, 100 + index * 24, "\u00b7 " + (item.get("item") or ""), size=14, width=174)
         if not items:
-            _text(draw, 210, 150, "List is empty.", size=14, width=170)
+            _text(draw, 210, 102, "List is empty.", size=14, width=170)
 
         warned = False
         if (view.get("request") or {}).get("status") in ("failed", "uncertain"):
@@ -284,20 +278,30 @@ class Renderer:
         return Frame(pixels, hashlib.sha256(pixels).hexdigest(), "home", "home", "home", 1)
 
     @staticmethod
-    def _battery(draw, percent):
-        """Small gauge at the far right of the header band, after the date."""
+    def _battery(draw, percent, *, stacked=False):
+        """Small battery gauge; the home header stacks Wi-Fi under its percent."""
         if percent is None:
             return
         color = RED if percent < 20 else YELLOW if percent < 50 else BLACK
-        # x368..379 rows 13..25 are reserved for the device-rendered Wi-Fi
-        # glyph; the percent must end before it.
-        x, y, w, h = 314, 16, 16, 9
+        if stacked:
+            # x372..383 rows 35..47 are reserved for the device-rendered Wi-Fi
+            # glyph; only server pixels above that row may occupy the corner.
+            x, y, w, h = 338, 15, 16, 9
+        else:
+            # Night has no weather/status text, so it keeps the wider top-right
+            # gauge rather than taking over the compact home-header position.
+            x, y, w, h = 314, 16, 16, 9
         draw.rectangle((x, y, x + w, y + h), outline=BLACK)
         draw.rectangle((x + w + 1, y + 2, x + w + 3, y + h - 2), fill=BLACK)
         fill = round((w - 3) * percent / 100)
         if fill:
             draw.rectangle((x + 2, y + 2, x + 1 + fill, y + h - 2), fill=color)
-        _text(draw, x + w + 5, y - 1, f"{percent}%", size=9, width=27)
+        percent_text = f"{percent}%"
+        if stacked:
+            font = _font(10, True)
+            draw.text((384 - font.getlength(percent_text), 14), percent_text, font=font, fill=BLACK, anchor="lt")
+        else:
+            _text(draw, x + w + 5, y - 1, percent_text, size=9, width=27)
 
     @staticmethod
     def _weather(draw, weather):

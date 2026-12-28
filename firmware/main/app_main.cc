@@ -137,8 +137,9 @@ void DisplayTask(void*) {
             g_display_busy=true;g_cache_safe=false;
             std::memcpy(paint,target->pixels,kHearthFrameBytes);
             if(now_offline) for(size_t row=0;row<16;++row) std::memcpy(paint+(280+row)*100+76,offline_badge+row*20,20);
-            // Wi-Fi glyph at x368..379 rows 13..25: 12px wide = 3 bytes per row.
-            if(HearthWifiConnected()) for(size_t row=0;row<13;++row) std::memcpy(paint+(13+row)*100+92,wifi_glyph+row*3,3);
+            // Wi-Fi glyph at x372..383 rows 35..47: 12px wide = 3 bytes per row.
+            // It sits directly under the server-rendered battery percentage.
+            if(HearthWifiConnected()) for(size_t row=0;row<13;++row) std::memcpy(paint+(35+row)*100+93,wifi_glyph+row*3,3);
             esp_err_t result=zectrix_epd_refresh_full_2bpp(epd,paint,kHearthFrameBytes);
             g_display_busy=false;
             if(result==ESP_OK) {
@@ -401,7 +402,7 @@ extern "C" void app_main() {
     ESP_ERROR_CHECK(result);
     ESP_ERROR_CHECK(g_board.Init());
     if(esp_sleep_get_wakeup_cause()==ESP_SLEEP_WAKEUP_EXT1) g_wake_voice_until=esp_timer_get_time()+30000000;
-    setenv("TZ","PST8PDT,M3.2.0,M11.1.0",1);
+    setenv("TZ",kHearthTimeZone,1);
     tzset();
     g_last_activity=esp_timer_get_time();
     if(HearthConfigLoad(&g_config)!=ESP_OK) g_config={};

@@ -1,7 +1,8 @@
 """Human-readable approval pages; protocol IDs and preconditions stay server-side."""
 from datetime import date, datetime, timedelta
 from html import escape
-from zoneinfo import ZoneInfo
+
+from hub.household import PACIFIC
 
 
 def _when(value):
@@ -11,7 +12,7 @@ def _when(value):
     try:
         if len(value) == 10:
             return date.fromisoformat(value).strftime("%A, %B %-d, %Y") + " (all day)"
-        return datetime.fromisoformat(value).astimezone(ZoneInfo("America/Vancouver")).strftime("%a, %b %-d at %-I:%M %p %Z")
+        return datetime.fromisoformat(value).astimezone(PACIFIC).strftime("%a, %b %-d at %-I:%M %p %Z")
     except ValueError:
         return value[:300]
 
