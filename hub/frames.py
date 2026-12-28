@@ -207,7 +207,7 @@ class Renderer:
         draw.fontmode = "1"
 
         # One-line header: date, weather, high/low, then the device-rendered
-        # corner cluster (Wi-Fi glyph at x360..371 rows 13..25, battery icon
+        # corner cluster (Wi-Fi glyph at x360..371 rows 12..24, battery icon
         # at x376). No clock: the panel repaints only when real content
         # changes, never for time alone.
         _text(draw, 16, 14, now.strftime("%a, %b %-d"), size=14, bold=True, width=100)
@@ -275,7 +275,7 @@ class Renderer:
         color = RED if percent < 20 else YELLOW if percent < 50 else BLACK
         if stacked:
             # The corner cluster is device-rendered: Wi-Fi glyph at x360..371
-            # rows 13..25, then this icon. No percentage digits; the fill bar
+            # rows 12..24, then this icon. No percentage digits; the fill bar
             # carries the level.
             x, y, w, h = 376, 15, 16, 9
         else:
