@@ -59,11 +59,11 @@ class FrameTests(unittest.TestCase):
         self.assertEqual(PACIFIC.utcoffset(datetime(2026, 12, 28)).total_seconds(), -7 * 3600)
         self.assertEqual(datetime(2026, 12, 28, 19, tzinfo=PACIFIC).isoformat(), "2026-12-28T19:00:00-07:00")
 
-    def test_compact_home_shows_seven_rows_and_leaves_the_wifi_glyph_area_blank(self):
+    def test_clockless_home_shows_ten_rows_and_leaves_the_wifi_glyph_area_blank(self):
         renderer = Renderer()
         view = fixture()
-        view["tasks"] = [{"title": "Task " + str(index), "due": "2026-11-12", "status": "open"} for index in range(8)]
-        view["groceries"] = [{"item": "Grocery " + str(index), "state": "needed"} for index in range(8)]
+        view["tasks"] = [{"title": "Task " + str(index), "due": "2026-11-12", "status": "open"} for index in range(12)]
+        view["groceries"] = [{"item": "Grocery " + str(index), "state": "needed"} for index in range(12)]
         labels = []
         original = hub.frames._text
         def capture(*args, **kwargs):
@@ -71,17 +71,24 @@ class FrameTests(unittest.TestCase):
             return original(*args, **kwargs)
         with patch.object(hub.frames, "_text", side_effect=capture):
             frame = renderer.render(view, "home", now=NOW, battery=85)
-        rows = sorted({y for x, y, label in labels if x in (16, 32, 210) and y >= 100})
-        self.assertEqual(rows, [100, 124, 148, 172, 196, 220, 244])
-        task_rows = [label for x, y, label in labels if x == 32 and y >= 100]
-        grocery_rows = [label for x, y, label in labels if x == 210 and y >= 100]
-        self.assertEqual(len(task_rows), 7)
-        self.assertEqual(len(grocery_rows), 7)
+        # No clock anywhere in the frame.
+        self.assertFalse(any(":" in label and any(ch.isdigit() for ch in label) and len(label) <= 6
+                             for x, y, label in labels), "no clock text may be rendered")
+        task_rows = sorted({y for x, y, label in labels if x == 32 and y >= 70})
+        grocery_rows = sorted({y for x, y, label in labels if x == 210 and y >= 70})
+        self.assertEqual(task_rows, [70 + i * 20 for i in range(10)])
+        self.assertEqual(len(grocery_rows), 11)
+        # The corner cluster is device-rendered: glyph x360..371 rows 13..25
+        # must stay white in server pixels, and the battery icon sits at x376.
         pixels = unpack_frame(frame.pixels)
-        for y in range(35, 48):
-            for x in range(372, 384):
+        for y in range(13, 26):
+            for x in range(360, 372):
                 self.assertEqual(pixels.getpixel((x, y)), 1, "server pixels must leave the device Wi-Fi glyph area white")
-        self.assertNotEqual(pixels.getpixel((338, 15)), 1, "the home battery gauge belongs at the compact header edge")
+        self.assertNotEqual(pixels.getpixel((376, 15)), 1, "the battery icon belongs at the header's right edge")
+        self.assertEqual(pixels.getpixel((338, 15)), 1, "no battery icon may remain at the old position")
+        # No percentage digits next to the battery.
+        self.assertFalse(any(label.endswith("%") and y < 40 for x, y, label in labels if x > 340),
+                         "no battery percentage text in the header")
 
     def test_polling_and_normal_voice_progress_do_not_repaint_the_board(self):
         renderer = Renderer()

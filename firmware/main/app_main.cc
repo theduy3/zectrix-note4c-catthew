@@ -140,9 +140,9 @@ void DisplayTask(void*) {
             g_display_busy=true;g_cache_safe=false;
             std::memcpy(paint,target->pixels,kHearthFrameBytes);
             if(now_offline) for(size_t row=0;row<16;++row) std::memcpy(paint+(280+row)*100+76,offline_badge+row*20,20);
-            // Wi-Fi glyph at x372..383 rows 35..47: 12px wide = 3 bytes per row.
-            // It sits directly under the server-rendered battery percentage.
-            if(HearthWifiConnected()) for(size_t row=0;row<13;++row) std::memcpy(paint+(35+row)*100+93,wifi_glyph+row*3,3);
+            // Wi-Fi glyph at x360..371 rows 13..25, directly left of the
+            // server-rendered battery icon: 12px wide = 3 bytes per row.
+            if(HearthWifiConnected()) for(size_t row=0;row<13;++row) std::memcpy(paint+(13+row)*100+90,wifi_glyph+row*3,3);
             esp_err_t result=zectrix_epd_refresh_full_2bpp(epd,paint,kHearthFrameBytes);
             g_display_busy=false;
             if(result==ESP_OK) {

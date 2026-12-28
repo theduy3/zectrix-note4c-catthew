@@ -206,29 +206,21 @@ class Renderer:
         draw = ImageDraw.Draw(image)
         draw.fontmode = "1"
 
-        _text(draw, 16, 13, now.strftime("%a, %b %-d"), size=15, bold=True, width=145)
-        # The clock steps in 20-minute buckets so the panel repaints at most
-        # every twenty minutes unless groceries, tasks or weather change;
-        # minute-exact time would force a full refresh constantly.
-        bucket = now.replace(minute=(now.minute // 20) * 20, second=0, microsecond=0)
-        hour_minute = bucket.strftime("%-I:%M")
-        clock = _font(34, True)
-        suffix = _font(13)
-        draw.text((15, 56), hour_minute, font=clock, fill=BLACK, anchor="ls")
-        draw.text((21 + clock.getlength(hour_minute), 56), bucket.strftime("%p").lower(), font=suffix, fill=BLACK, anchor="ls")
-        self._battery(draw, battery, stacked=True)
-
+        # One-line header: date, weather, high/low, then the device-rendered
+        # corner cluster (Wi-Fi glyph at x360..371 rows 13..25, battery icon
+        # at x376). No clock: the panel repaints only when real content
+        # changes, never for time alone.
+        _text(draw, 16, 14, now.strftime("%a, %b %-d"), size=14, bold=True, width=100)
         weather = view.get("weather")
         if weather:
             current = weather["current"]
-            icon(draw, current["icon"], 174, 35, 39)
-            _text(draw, 202, 13, f"{_deg(current['temp_c'])} · {current['label']}", size=14, bold=True, width=129)
-            _text(draw, 202, 33, f"H:{_deg(current['high_c'])} L:{_deg(current['low_c'])} · Precip {current['precip_prob']}%", size=10, width=129)
-            wind = "--" if current["wind_kmh"] is None else str(current["wind_kmh"])
-            _text(draw, 202, 49, f"Wind {wind} km/h", size=10, width=129)
+            icon(draw, current["icon"], 134, 22, 18)
+            _text(draw, 150, 13, f"{_deg(current['temp_c'])} {current['label']}", size=13, bold=True, width=76)
+            _text(draw, 230, 15, f"H{_deg(current['high_c'])} L{_deg(current['low_c'])} · {current['precip_prob']}%", size=10, width=126)
         else:
-            _text(draw, 202, 28, "Weather unavailable.", size=13, width=129)
-        draw.rectangle((16, 64, 383, 66), fill=YELLOW)
+            _text(draw, 134, 13, "Weather unavailable.", size=12, width=160)
+        self._battery(draw, battery, stacked=True)
+        draw.rectangle((16, 40, 383, 42), fill=YELLOW)
 
         tasks = [task for task in view.get("tasks", [])
                  if task.get("status") not in ("completed", "done", "cancelled")
@@ -237,19 +229,19 @@ class Renderer:
         tasks.sort(key=lambda task: task.get("title", ""))
         items = [item for item in view.get("groceries", []) if item.get("state") == "needed"]
 
-        _text(draw, 16, 78, f"Today · {len(tasks)}", size=13, bold=True, width=160)
-        _text(draw, 210, 78, f"Groceries · {len(items)}", size=13, bold=True, width=174)
-        draw.line((200, 76, 200, 263), fill=BLACK)
+        _text(draw, 16, 50, f"Today · {len(tasks)}", size=13, bold=True, width=160)
+        _text(draw, 210, 50, f"Groceries · {len(items)}", size=13, bold=True, width=174)
+        draw.line((200, 48, 200, 268), fill=BLACK)
 
-        for index, task in enumerate(tasks[:7]):
-            self._task(draw, task, 100 + index * 24)
+        for index, task in enumerate(tasks[:10]):
+            self._task(draw, task, 70 + index * 20)
         if not tasks:
-            _text(draw, 16, 102, "Nothing due.", size=14, width=170)
+            _text(draw, 16, 72, "Nothing due.", size=14, width=170)
 
-        for index, item in enumerate(items[:7]):
-            _text(draw, 210, 100 + index * 24, "\u00b7 " + (item.get("item") or ""), size=14, width=174)
+        for index, item in enumerate(items[:11]):
+            _text(draw, 210, 70 + index * 17, "\u00b7 " + (item.get("item") or ""), size=13, width=174)
         if not items:
-            _text(draw, 210, 102, "List is empty.", size=14, width=170)
+            _text(draw, 210, 72, "List is empty.", size=14, width=170)
 
         warned = False
         if (view.get("request") or {}).get("status") in ("failed", "uncertain"):
@@ -271,8 +263,6 @@ class Renderer:
             warned = True
         elif view.get("approval_pending"):
             _text(draw, 16, 276, "Calendar approval waiting in Telegram", size=12, color=RED)
-        if not warned:
-            draw.line((16, 272, 383, 272), fill=BLACK)
         # The device overlays its small OFFLINE badge in the bottom-right area.
         pixels = pack_frame(image)
         return Frame(pixels, hashlib.sha256(pixels).hexdigest(), "home", "home", "home", 1)
@@ -284,9 +274,10 @@ class Renderer:
             return
         color = RED if percent < 20 else YELLOW if percent < 50 else BLACK
         if stacked:
-            # x372..383 rows 35..47 are reserved for the device-rendered Wi-Fi
-            # glyph; only server pixels above that row may occupy the corner.
-            x, y, w, h = 338, 15, 16, 9
+            # The corner cluster is device-rendered: Wi-Fi glyph at x360..371
+            # rows 13..25, then this icon. No percentage digits; the fill bar
+            # carries the level.
+            x, y, w, h = 376, 15, 16, 9
         else:
             # Night has no weather/status text, so it keeps the wider top-right
             # gauge rather than taking over the compact home-header position.
@@ -296,12 +287,8 @@ class Renderer:
         fill = round((w - 3) * percent / 100)
         if fill:
             draw.rectangle((x + 2, y + 2, x + 1 + fill, y + h - 2), fill=color)
-        percent_text = f"{percent}%"
-        if stacked:
-            font = _font(10, True)
-            draw.text((384 - font.getlength(percent_text), 14), percent_text, font=font, fill=BLACK, anchor="lt")
-        else:
-            _text(draw, x + w + 5, y - 1, percent_text, size=9, width=27)
+        if not stacked:
+            _text(draw, x + w + 5, y - 1, f"{percent}%", size=9, width=27)
 
     @staticmethod
     def _weather(draw, weather):
