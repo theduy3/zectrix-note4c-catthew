@@ -57,8 +57,11 @@ std::atomic<bool> g_audio_stopped{false},g_display_stopped{false},g_sleep_reques
 std::atomic<uint32_t> g_audio_generation{0};
 std::atomic<bool> g_record{false},g_capture_ready{false},g_audio_busy{false},g_display_busy{false},g_online{false},g_clock_ready{false},g_processing{false},g_shutdown{false},g_cache_safe{false};
 std::atomic<int64_t> g_error_until{0};
+std::atomic<uint32_t> g_network_heartbeat{0};
 int64_t g_update_since=0;
 bool g_update_started=false;
+uint32_t g_last_beat=0;
+int64_t g_last_beat_at=0;
 std::atomic<unsigned> g_capture_count{0},g_capture_ms{0},g_upload_count{0},g_frame_count{0};
 std::atomic<int> g_capture_result{-1},g_upload_result{-1},g_frame_result{-1};
 uint32_t g_capture_generation=0;
@@ -277,6 +280,10 @@ void NetworkTask(void*) {
     int64_t next_frame=0,next_status=0;
     unsigned failures=0;
     while(!g_shutdown.load()) {
+        // Liveness heartbeat for the network watchdog in the main loop: any
+        // iteration that starts proves the task is not wedged inside a
+        // network call. Complete silence for five minutes reboots the device.
+        ++g_network_heartbeat;
         if(!HearthWifiConnected() || (!g_clock_ready.load() && !HearthWifiSyncTime())) {
             g_clock_ready=false;g_online=false;
             {std::lock_guard<std::mutex> lock(g_mutex);if(g_upload && esp_timer_get_time()-g_upload->created>120000000) {HearthClipFree(&g_upload->clip);delete g_upload;g_upload=nullptr;g_processing=false;Error();}}
@@ -452,6 +459,16 @@ extern "C" void app_main() {
             }
         }
         int64_t now=esp_timer_get_time();
+        // Network liveness watchdog. The screen freezes forever if the
+        // network task wedges inside a stalled connection; a device that
+        // cannot complete one network operation for five minutes reboots
+        // instead. Boot grace is ten minutes so a slow first Wi-Fi join or
+        // a long firmware download never triggers it.
+        uint32_t beat=g_network_heartbeat.load();
+        if(beat!=g_last_beat) {g_last_beat=beat;g_last_beat_at=now;}
+        else if(now>600000000 && now-g_last_beat_at>300000000) {
+            esp_restart();
+        }
         // All three buttons held together for three seconds is the manual
         // update gesture: download the latest release firmware and reboot
         // into it. Level-triggered on purpose so the user can start the
