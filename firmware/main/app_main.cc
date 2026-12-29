@@ -486,9 +486,18 @@ extern "C" void app_main() {
                     vTaskDelay(pdMS_TO_TICKS(800));
                     esp_restart();
                 }
-                // Already-current and failures both return to normal work;
-                // the LED blinks once for a failure so the gesture answers.
+                // Feedback for the gesture: one blink for a failure, two slow
+                // pulses when the device is already current, and a reboot for
+                // success — the three outcomes are distinguishable.
                 if(result==HearthOtaResult::kFailed) Error();
+                if(result==HearthOtaResult::kAlreadyCurrent) {
+                    for(int pulse=0;pulse<2;++pulse) {
+                        g_board.SetPowerLed(false);
+                        vTaskDelay(pdMS_TO_TICKS(250));
+                        g_board.SetPowerLed(true);
+                        vTaskDelay(pdMS_TO_TICKS(250));
+                    }
+                }
                 g_update_since=0;
                 g_update_started=false;
             }
